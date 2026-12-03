@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { HiOutlineBookmark, HiBookmark } from "react-icons/hi";
 import useSaved from "../hooks/useSaved";
 import { daysUntil, formatDate } from "../utils/deadline";
@@ -40,16 +41,21 @@ function jobJsonLd(o) {
 }
 
 // One opening as a flat row: title, organisation, one line of facts, Apply, and the days-left stub.
-function OppRow({ opp, canSave = true }) {
+// locked: a visitor's teaser row; its links go to sign up instead of the apply page
+function OppRow({ opp, canSave = true, locked = false }) {
   const { isSaved, toggle } = useSaved();
   const saved = isSaved(opp.id);
 
   return (
     <li className={`row row-${opp.kind}`}>
       <div className="row-body">
-        <a href={opp.link} target="_blank" rel="noopener noreferrer" className="row-title">
-          {opp.title}
-        </a>
+        {locked ? (
+          <Link to="/register" className="row-title">{opp.title}</Link>
+        ) : (
+          <a href={opp.link} target="_blank" rel="noopener noreferrer" className="row-title">
+            {opp.title}
+          </a>
+        )}
         <p className="row-org">
           <span className={`kind kind-${opp.kind}`}>{KIND[opp.kind]}</span>
           {opp.org}
@@ -57,9 +63,13 @@ function OppRow({ opp, canSave = true }) {
         </p>
         {opp.meta && <p className="row-meta">{opp.meta}</p>}
         <div className="row-actions">
-          <a href={opp.link} target="_blank" rel="noopener noreferrer" className="apply">
-            {opp.kind === "event" ? "Register" : "Apply"} →
-          </a>
+          {locked ? (
+            <Link to="/register" className="apply">Sign up to {opp.kind === "event" ? "register" : "apply"} →</Link>
+          ) : (
+            <a href={opp.link} target="_blank" rel="noopener noreferrer" className="apply">
+              {opp.kind === "event" ? "Register" : "Apply"} →
+            </a>
+          )}
           {canSave && (
           <button
             className={`save ${saved ? "is-on" : ""}`}

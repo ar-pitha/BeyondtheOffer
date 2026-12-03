@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import axios from "axios";
 
@@ -27,6 +27,25 @@ import AdminFeed from "./pages/AdminFeed";
 axios.defaults.baseURL = "";
 
 const homeFor = (user) => (user?.role === "admin" ? "/admin" : "/");
+
+// Only this site's own paths, never "//evil.com"
+const safeNext = (search) => {
+  const next = new URLSearchParams(search).get("next") || "";
+  return next.startsWith("/") && !next.startsWith("//") ? next : "";
+};
+
+// Everything past the landing page needs an account: a visitor is sent to sign up and comes
+// back to the page they asked for (an Instagram DM link lands on its apply links after signup)
+function SignupFirst() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`/register?next=${encodeURIComponent(pathname + search)}`} replace />;
+}
+
+// Signed in on /login or /register: on to the page they came for, else home
+function AfterAuth({ user }) {
+  const { search } = useLocation();
+  return <Navigate to={safeNext(search) || homeFor(user)} replace />;
+}
 
 function App() {
   const [user, setUser] = useState(null);
@@ -90,8 +109,8 @@ function App() {
         {/* Visitors: landing page, legal pages, post links */}
         <Route element={<PublicLayout {...shell} />}>
           {!user && <Route path="/" element={<Landing />} />}
-          {!user && <Route path="/news" element={<News />} />}
-          <Route path="/links/:id" element={<Links />} />
+          {!user && <Route path="/news" element={<SignupFirst />} />}
+          <Route path="/links/:id" element={user ? <Links /> : <SignupFirst />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/data-deletion" element={<DataDeletion />} />
@@ -99,8 +118,8 @@ function App() {
 
         {/* Sign in / sign up: nothing else on screen */}
         <Route element={<AuthLayout />}>
-          <Route path="/login" element={user ? <Navigate to={homeFor(user)} replace /> : <Login onLogin={loginUser} />} />
-          <Route path="/register" element={user ? <Navigate to={homeFor(user)} replace /> : <Register onLogin={loginUser} />} />
+          <Route path="/login" element={user ? <AfterAuth user={user} /> : <Login onLogin={loginUser} />} />
+          <Route path="/register" element={user ? <AfterAuth user={user} /> : <Register onLogin={loginUser} />} />
         </Route>
 
         {/* Students: the app with the bottom nav */}
@@ -124,8 +143,8 @@ function App() {
         {/* Old links keep working */}
         <Route path="/jobs" element={<Navigate to={user ? "/" : "/login"} replace />} />
         <Route path="/quizzes" element={<Navigate to={user ? "/?kind=events" : "/login"} replace />} />
-        {!user && <Route path="/saved" element={<Navigate to="/login" replace />} />}
-        {!user && <Route path="/me" element={<Navigate to="/login" replace />} />}
+        {!user && <Route path="/saved" element={<SignupFirst />} />}
+        {!user && <Route path="/me" element={<SignupFirst />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

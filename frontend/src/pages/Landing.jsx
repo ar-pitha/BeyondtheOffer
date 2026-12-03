@@ -140,7 +140,7 @@ function Landing() {
           <p className="note">New openings land every morning.</p>
         ) : (
           <ul className="rows">
-            {next.map((o) => <OppRow key={o.id} opp={o} canSave={false} />)}
+            {next.map((o) => <OppRow key={o.id} opp={o} canSave={false} locked />)}
           </ul>
         )}
         <Link to="/register" className="more">See all openings</Link>

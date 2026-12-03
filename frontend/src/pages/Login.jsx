@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { useGoogleLogin } from "@react-oauth/google";
 
 function Login({ onLogin }) {
+  const { search } = useLocation();
   const [form, setForm] = useState({ email: "", password: "", rememberMe: false });
   const [loading, setLoading] = useState(""); // which button is working: "form" | "google"
 
@@ -109,7 +110,7 @@ function Login({ onLogin }) {
         </form>
 
         <div className="form-footer">
-          Don't have an account? <Link to="/register">Sign up</Link>
+          Don't have an account? <Link to={`/register${search}`}>Sign up</Link>
         </div>
       </div>
     </div>
