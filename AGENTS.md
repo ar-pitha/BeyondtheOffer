@@ -26,7 +26,7 @@ backend/      Express + Mongoose API (deployed to Vercel via backend/vercel.json
 automation/   Node scripts run by GitHub Actions (sync, publish, reels, insights)
   lib/        config, sheets, mongo, instagram, cloudinary, render, mapping, replies
   templates/  reel.html (reels, story videos, carousel slides), brand.json
-.github/workflows/  sync.yml (6-hourly), autopost.yml (10:00 + 20:00 IST), publish.yml (admin button only)
+.github/workflows/  sync.yml (6-hourly), autopost.yml (10:00 + 18:30 IST), publish.yml (admin button only)
 docs/         meta-app-review.md (Meta Advanced Access submission notes)
 ```
 
@@ -129,7 +129,7 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
    `frontend/api/_lib/replies.js`; `automation/lib/replies.js` re-exports them so
    both stay in sync.
 4b. `autopost.yml` runs `automation/autopost.js --slot carousel` at 10:00 IST and `--slot reel` at
-   20:00 IST (plus a backup 45 min later each). It groups a post straight from the free trusted
+   18:30 IST (plus a backup 45 min later each). It groups a post straight from the free trusted
    openings, renders the preview, approves it and calls `publish.js --id`. Hard rules, also enforced
    in publish.js for every path: at most `DAILY_POST_LIMIT` (2) posts per IST day counting the
    owner's hand-posted reels (`postsToday()` in `lib/instagram.js`; `--over-limit` overrides), and no

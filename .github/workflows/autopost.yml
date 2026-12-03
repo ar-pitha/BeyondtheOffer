@@ -1,15 +1,15 @@
 name: autopost
 
 # Two posts a day, no admin needed (automation/autopost.js): a carousel at 10:00 IST and a reel at
-# 20:00 IST. Each slot has a backup run 45 minutes later because GitHub's cron often starts late;
+# 18:30 IST. Each slot has a backup run 45 minutes later because GitHub's cron often starts late;
 # the script skips a slot that already posted, and stops at 2 posts a day counting reels posted by
 # hand in the app.
 on:
   schedule:
     - cron: "30 4 * * *" # 10:00 IST carousel
     - cron: "15 5 * * *" # 10:45 IST carousel backup
-    - cron: "30 14 * * *" # 20:00 IST reel
-    - cron: "15 15 * * *" # 20:45 IST reel backup
+    - cron: "0 13 * * *" # 18:30 IST reel
+    - cron: "45 13 * * *" # 19:15 IST reel backup
   workflow_dispatch:
     inputs:
       slot:
@@ -53,7 +53,7 @@ jobs:
       WEBSITE_URL: ${{ vars.WEBSITE_URL || 'https://beyondtheoffer.vercel.app' }}
       # Scheduled runs follow the repository variable DRY_RUN; manual runs use the checkbox
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || vars.DRY_RUN || 'true' }}
-      SLOT: ${{ inputs.slot || ((github.event.schedule == '30 14 * * *' || github.event.schedule == '15 15 * * *') && 'reel' || 'carousel') }}
+      SLOT: ${{ inputs.slot || ((github.event.schedule == '0 13 * * *' || github.event.schedule == '45 13 * * *') && 'reel' || 'carousel') }}
     steps:
       - uses: actions/checkout@v4
 
