@@ -69,6 +69,32 @@ export function pickOpenings(rows, dateColumn, taken, size = 4) {
 const idsOf = (row) => String(row.Item_IDs || "").split(/[,\s]+/).filter(Boolean);
 const labelOf = (i) => String(i.Company || i.Organisation || i.Name || i.Headline || i.ID).replace(/\s*\([^)]*\)/g, "").trim();
 
+// A company posted in the last 14 days isn't posted again under a different opening (Cisco went
+// out on Nov 20 and Nov 24, Qualcomm was drafted three more times). Govt keys on organisation +
+// post, since UPSC or SSC run several different exams at once. News has no key.
+export const REPOST_DAYS = 14;
+const SUFFIX = /\b(india|pvt|private|ltd|limited|inc|llp|technologies|technology|solutions|services|software|systems|group|labs|corporation|corp|co)\b\.?/g;
+const clean = (s) => String(s || "").toLowerCase().replace(/\s*\([^)]*\)/g, "").replace(SUFFIX, "").replace(/[^a-z0-9& ]/g, " ").replace(/\s+/g, " ").trim();
+export function repostKey(item) {
+  if (item.Headline) return "";
+  if (item.Organisation) return `${clean(item.Organisation)} :: ${clean(item.Post_Exam)}`;
+  return clean(item.Company || item.Name);
+}
+
+// Keys of every opening in a post published in the last `days` days: { key → "posted <date>" }
+export function recentlyPosted(queue, itemsById, today, days = REPOST_DAYS) {
+  const since = new Date(new Date(`${today}T00:00:00Z`).getTime() - days * 86_400_000).toISOString().slice(0, 10);
+  const keys = new Map();
+  for (const row of queue) {
+    if (row.Status !== "Published" || String(row.Date || "") < since) continue;
+    for (const id of idsOf(row)) {
+      const key = itemsById.get(id) && repostKey(itemsById.get(id));
+      if (key) keys.set(key, `posted ${row.Date}`);
+    }
+  }
+  return keys;
+}
+
 // Plans every post that isn't out yet, one opening at a time:
 //   { [post ID]: { keep: [item IDs], dropped: [{ id, label, why }], state?, reason? } }
 // An opening is left off its carousel when it has closed, is already on Instagram, or another
@@ -76,7 +102,8 @@ const labelOf = (i) => String(i.Company || i.Organisation || i.Name || i.Headlin
 // the carousel stays. state is set only when nothing is left to post: "expired" when every
 // opening has closed, otherwise "duplicate". Tech news has no closing date and never expires.
 // Only posts that hold openings (see holds) are planned.
-export function planQueue(queue, itemsById) {
+export function planQueue(queue, itemsById, today = new Date(Date.now() + 19_800_000).toISOString().slice(0, 10)) {
+  const recent = recentlyPosted(queue, itemsById, today);
   const rank = { Published: 0, Approved: 1 };
   const order = queue
     .filter(holds)
@@ -95,7 +122,15 @@ export function planQueue(queue, itemsById) {
     const keep = [];
     const dropped = [];
     for (const i of known) {
-      const why = !isOpen(i) ? "closed" : alreadyPosted(i) || out.has(i.ID) ? "already on Instagram" : owner.has(i.ID) ? `in ${owner.get(i.ID)}` : "";
+      const why = !isOpen(i)
+        ? "closed"
+        : alreadyPosted(i) || out.has(i.ID)
+          ? "already on Instagram"
+          : owner.has(i.ID)
+            ? `in ${owner.get(i.ID)}`
+            : recent.has(repostKey(i))
+              ? `company ${recent.get(repostKey(i))}`
+              : "";
       if (why) dropped.push({ id: i.ID, label: labelOf(i), why });
       else keep.push(i.ID);
     }
@@ -145,6 +180,23 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("_lib/queue.js")) {
   assert.deepStrictEqual(p["D-G1"].keep, ["TJ-1"]);
   assert.deepStrictEqual(p["G-G1"].keep, ["TN-1"]);
   assert.ok(!p["H-G1"] && !p.A && !p.K);
+
+  // A company posted 3 days ago under another opening is held back; one posted 20 days ago isn't
+  const today = new Date().toISOString().slice(0, 10);
+  const ago = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const more = new Map([...items, ["TJ-6", { ID: "TJ-6", Company: "Cisco Systems India", Apply_By: day(9) }], ["TJ-7", { ID: "TJ-7", Company: "Cisco", Apply_By: day(9) }], ["TJ-8", { ID: "TJ-8", Company: "Zeta", Apply_By: day(9) }], ["TJ-9", { ID: "TJ-9", Company: "Zeta", Apply_By: day(9) }]]);
+  const reposts = planQueue(
+    [
+      { ID: "P1", _row: 2, Status: "Published", Date: ago(3), Item_IDs: "TJ-6" },
+      { ID: "P2", _row: 3, Status: "Published", Date: ago(20), Item_IDs: "TJ-8" },
+      { ID: "N-G1", _row: 4, Status: "Draft", Item_IDs: "TJ-7, TJ-9" },
+    ],
+    more,
+    today
+  );
+  assert.deepStrictEqual(reposts["N-G1"].keep, ["TJ-9"]);
+  assert.match(reposts["N-G1"].dropped[0].why, /^company posted /);
+  assert.strictEqual(repostKey({ Organisation: "UPSC", Post_Exam: "CDS I 2027" }), "upsc :: cds i 2027");
 
   const tab = [
     { ID: "X1", Verified: "Official", Apply_By: day(9) },

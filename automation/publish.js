@@ -9,6 +9,7 @@
 //   node publish.js --now        ignore posting slots
 //   node publish.js --id CQ-12   pick a specific row
 //   node publish.js --check      only report whether anything is due (used by the workflow)
+//   node publish.js --over-limit  post even when DAILY_POST_LIMIT (2) posts already went out today
 //   node publish.js --youtube --id CQ-12   upload an older reel's approved video to YouTube; never touches Instagram
 //
 // One row per run. Failures keep Status=Approved and are written to Run_Log;
@@ -34,6 +35,8 @@ const ignoreSlots = hasFlag("dry-run") || hasFlag("now");
 const forcedId = argv.includes("--id") ? argv[argv.indexOf("--id") + 1] : null;
 
 const FORMATS = ["carousel", "story", "reel"];
+// The day's posts are used up: the row stays Approved for tomorrow and isn't counted as a failure
+class DailyLimit extends Error {}
 const MAX_FAILURES = 3;
 const SLOT_WINDOW_MIN = 20;
 const ROTATION = (process.env.CONTENT_ROTATION_IST || "tech,news,govt,events,ai")
@@ -239,6 +242,11 @@ async function publishToInstagram(row, imageUrls, { videoUrl, coverUrl } = {}) {
 
   const { used, total } = await ig.getPublishingLimit();
   if (used + 1 > total) throw new Error(`Publishing limit reached (${used}/${total} in 24 h)`);
+  // No more than DAILY_POST_LIMIT posts a day, counting the ones posted by hand in the app
+  const today = await ig.postsToday();
+  if (today.length >= ig.DAILY_POST_LIMIT && !hasFlag("over-limit")) {
+    throw new DailyLimit(`${today.length} post(s) already today (limit ${ig.DAILY_POST_LIMIT}): ${today.map((m) => m.kind).join(", ")}`);
+  }
 
   let creationId;
   if (videoUrl) {
@@ -419,6 +427,11 @@ async function main() {
     }
   } catch (err) {
     await closeBrowser();
+    if (err instanceof DailyLimit) {
+      console.log(`Not posted, ${err.message}. ${row.ID} stays Approved.`);
+      if (!sample) await logRun(`publish SKIPPED ${row.ID}: ${err.message}`).catch(() => {});
+      return;
+    }
     console.error(`publish failed for ${row.ID}: ${err.message}`);
     if (!sample && !dryRun) {
       const failuresSoFar = (failures[row.ID] || 0) + 1;

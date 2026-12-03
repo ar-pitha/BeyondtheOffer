@@ -112,6 +112,19 @@ export async function getPublishingLimit() {
   return { used: row.quota_usage ?? 0, total: row.config?.quota_total ?? 100 };
 }
 
+// Everything on the account posted today in IST, by anyone: the automation's posts and the
+// owner's own reels both count towards DAILY_POST_LIMIT. Stories aren't in /media.
+export async function postsToday(timeZone = process.env.TIMEZONE || "Asia/Kolkata") {
+  const day = (d) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(d);
+  const today = day(new Date());
+  const { data = [] } = await igRequest(`${igUserId()}/media`, { params: { fields: "id,timestamp,media_type,media_product_type,permalink", limit: 10 } });
+  return data
+    .filter((m) => day(new Date(m.timestamp)) === today)
+    .map((m) => ({ ...m, kind: m.media_product_type === "REELS" ? "reel" : m.media_type === "CAROUSEL_ALBUM" ? "carousel" : "post" }));
+}
+
+export const DAILY_POST_LIMIT = Number(process.env.DAILY_POST_LIMIT) || 2;
+
 // Long-lived tokens last 60 days. In CI we only warn (printing a fresh token into
 // Actions logs would leak it); run `node lib/instagram.js refresh` locally instead.
 export async function refreshToken({ force = false } = {}) {

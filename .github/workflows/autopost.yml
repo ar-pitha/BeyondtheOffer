@@ -1,0 +1,96 @@
+name: autopost
+
+# Two posts a day, no admin needed (automation/autopost.js): a carousel at 10:00 IST and a reel at
+# 20:00 IST. Each slot has a backup run 45 minutes later because GitHub's cron often starts late;
+# the script skips a slot that already posted, and stops at 2 posts a day counting reels posted by
+# hand in the app.
+on:
+  schedule:
+    - cron: "30 4 * * *" # 10:00 IST carousel
+    - cron: "15 5 * * *" # 10:45 IST carousel backup
+    - cron: "30 14 * * *" # 20:00 IST reel
+    - cron: "15 15 * * *" # 20:45 IST reel backup
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Which post"
+        type: choice
+        options:
+          - carousel
+          - reel
+        default: carousel
+      dry_run:
+        description: "Pick and render only, don't post"
+        type: boolean
+        default: true
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  autopost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHEET_ID: ${{ secrets.SHEET_ID }}
+      GOOGLE_SA_JSON_B64: ${{ secrets.GOOGLE_SA_JSON_B64 }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      IG_TOKEN_ISSUED_AT: ${{ secrets.IG_TOKEN_ISSUED_AT }}
+      IG_APP_ID: ${{ secrets.IG_APP_ID }}
+      IG_APP_SECRET: ${{ secrets.IG_APP_SECRET }}
+      IG_API_BASE: ${{ secrets.IG_API_BASE }}
+      IG_API_VERSION: ${{ secrets.IG_API_VERSION }}
+      CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+      CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+      CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+      LOGO_DEV_TOKEN: ${{ secrets.LOGO_DEV_TOKEN }}
+      TIMEZONE: Asia/Kolkata
+      FFMPEG_PATH: ffmpeg
+      REEL_TRIAL: ${{ vars.REEL_TRIAL || '' }}
+      DAILY_POST_LIMIT: ${{ vars.DAILY_POST_LIMIT || '2' }}
+      WEBSITE_URL: ${{ vars.WEBSITE_URL || 'https://beyondtheoffer.vercel.app' }}
+      # Scheduled runs follow the repository variable DRY_RUN; manual runs use the checkbox
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || vars.DRY_RUN || 'true' }}
+      SLOT: ${{ inputs.slot || ((github.event.schedule == '30 14 * * *' || github.event.schedule == '15 15 * * *') && 'reel' || 'carousel') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: automation/package-lock.json
+
+      - run: npm ci --ignore-scripts
+        working-directory: automation
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+      - run: npx playwright install chromium
+        working-directory: automation
+
+      - name: Install ffmpeg
+        if: env.SLOT == 'reel'
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y -o Acquire::Retries=3 ffmpeg)
+
+      - uses: actions/cache@v4
+        if: env.SLOT == 'reel'
+        with:
+          path: automation/renders/_broll
+          key: broll-${{ hashFiles('automation/lib/broll.js', 'automation/lib/music.js') }}
+          restore-keys: broll-
+
+      - name: Post
+        working-directory: automation
+        run: node autopost.js --slot "$SLOT"
+
+      - name: Keep renders
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopost-${{ env.SLOT }}-${{ github.run_id }}
+          path: automation/renders/
+          if-no-files-found: ignore
+          retention-days: 7

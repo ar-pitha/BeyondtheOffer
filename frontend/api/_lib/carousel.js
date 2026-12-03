@@ -22,6 +22,21 @@ const shortDate = (v) => {
 const tag = (v) => `#${name(v).toLowerCase().replace(/[^a-z0-9]/g, "")}`;
 const tags = (names, rest) => [...names.map(tag).filter((t) => t.length > 2 && t.length <= 20).slice(0, 2), ...rest].join(" ");
 const firstClose = (items, column) => shortDate(items.find((i) => parseSheetDate(i[column]))?.[column]);
+// The graduating year most of these openings take ("2026/2027 batch, BE/BTech" counts for both),
+// only when at least half of them name it
+function commonBatch(items) {
+  const counts = new Map();
+  for (const i of items) for (const y of new Set(String(i.Eligibility_Batch || "").match(/\b20[2-3]\d\b/g) || [])) counts.set(y, (counts.get(y) || 0) + 1);
+  const [year, n] = [...counts].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0] || [];
+  return n && n * 2 >= items.length ? year : "";
+}
+// The first published pay figure, marked when it came from a job site rather than the company
+function bestPay(items) {
+  const i = items.find((x) => /(₹|rs\.?\s*)\s*\d|\d\s*(lpa|lakh)/i.test(x.Salary_Stipend || ""));
+  if (!i) return "";
+  const pay = String(i.Salary_Stipend).replace(/\s*\(.*$/, "").replace(/^rs\.?\s*/i, "₹").trim();
+  return /unofficial|per |reported/i.test(i.Salary_Stipend) ? `${pay} (reported)` : pay;
+}
 
 // Per category: its sheet tab, item ID prefix, closing-date column, what the picker shows, and
 // the words of the draft. Slides come from the sheet rows in Item_IDs; the lines here are what
@@ -38,12 +53,28 @@ export const CATEGORIES = {
       const more = items.length - 2;
       const who = items.length === 1 ? names[0] : more > 0 ? `${names[0]}, ${names[1]} and ${more} more` : `${names[0]} and ${names[1]}`;
       const closes = firstClose(items, "Apply_By");
+      const batch = commonBatch(items);
+      const pay = bestPay(items);
+      const interns = items.every((i) => /intern|apprentice/i.test(`${i.Job_Type} ${i.Role}`));
+      const roles = `${items.length} ${interns ? (items.length === 1 ? "internship" : "internships") : items.length === 1 ? "role" : "roles"}`;
+      // The one carousel that reached past the followers (Nov 11: 1,349 reached, 27 shares) named
+      // the batch on its cover and showed a stipend; "X, Y and Z hiring" covers sat at the median
+      const promise = pay ? `One pays ${pay}` : closes ? `First closes ${closes}` : "Who can apply and pay inside";
       return {
         title: `${who} hiring freshers`,
-        hook: `*${names[0]}*${who.slice(names[0].length)} ${items.length === 1 ? "is" : "are"} hiring freshers | ${items.length} ${items.length === 1 ? "role" : "roles"} open now${closes ? `, first closes ${closes}` : ""}`,
+        hook:
+          items.length === 1
+            ? `${batch ? `*${batch}* batch? ` : ""}*${names[0]}* is hiring ${interns ? "interns" : "freshers"} | ${promise}`
+            : batch
+              ? `*${batch}* batch? These ${roles} are open now | ${promise}`
+              : `*${roles}* for freshers open now | ${promise}`,
         lines: items.map((i) => [name(i.Company), i.Role, i.Eligibility_Batch, [i.Location, i.Salary_Stipend].filter(Boolean).join(" · "), `Verified: ${i.Verified}`, shortDate(i.Apply_By) ? `Apply by ${i.Apply_By}` : ""]),
         caption: [
-          `${items.length} fresher ${items.length === 1 ? "role" : "roles"} open right now${closes ? `, the first closes ${closes}` : ""}`,
+          items.length === 1
+            ? `${batch ? `${batch} batch, ` : ""}${names[0]} is hiring ${interns ? "interns" : "freshers"}${pay ? `, pay ${pay}` : ""}.`
+            : batch
+              ? `${batch} batch, ${roles} open right now${pay ? ` and one pays ${pay}` : ""}.`
+              : `${items.length} fresher roles open right now${closes ? `, the first closes ${closes}` : ""}.`,
           "",
           ...items.map((i) => [name(i.Company), i.Role, shortDate(i.Apply_By) ? `apply by ${shortDate(i.Apply_By)}` : "open until filled"].filter(Boolean).join(" · ")),
           "",
