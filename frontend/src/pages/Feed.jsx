@@ -6,6 +6,7 @@ import useOpps from "../hooks/useOpps";
 import usePageMeta from "../hooks/usePageMeta";
 import { daysUntil } from "../utils/deadline";
 import { SORTS, isSort, sortItems } from "../utils/sort";
+import { SkeletonRows } from "../components/Skeleton";
 
 const FILTERS = [
   { value: "all", label: "All" },
@@ -77,7 +78,7 @@ function Feed() {
 
       <section className="feed-list">
       {loading ? (
-        <p className="note">Loading openings…</p>
+        <SkeletonRows />
       ) : error ? (
         <p className="note">{error}</p>
       ) : list.length === 0 ? (

@@ -4,6 +4,7 @@ import axios from "axios";
 import usePageMeta from "../hooks/usePageMeta";
 import { daysUntil } from "../utils/deadline";
 import { parseSheetDeadline } from "../utils/sheetDate";
+import { SkeletonRows } from "../components/Skeleton";
 
 const KIND = { tech: "Tech", govt: "Govt", event: "Event", news: "News" };
 
@@ -22,7 +23,7 @@ function Links() {
       .catch((err) => setState({ error: err.response?.data?.message || "Links didn't load. Try again." }));
   }, [id]);
 
-  if (state.loading) return <p className="note">Loading links…</p>;
+  if (state.loading) return <SkeletonRows count={4} label="Loading links…" />;
   if (state.error) {
     return (
       <div className="empty">

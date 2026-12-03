@@ -5,6 +5,7 @@ import useOpps from "../hooks/useOpps";
 import useSaved from "../hooks/useSaved";
 import usePageMeta from "../hooks/usePageMeta";
 import { SORTS, sortItems } from "../utils/sort";
+import { SkeletonRows } from "../components/Skeleton";
 
 function Saved() {
   usePageMeta("Saved", "Openings you bookmarked, newest first.");
@@ -31,7 +32,7 @@ function Saved() {
       )}
 
       {loading ? (
-        <p className="note">Loading…</p>
+        <SkeletonRows count={3} label="Loading saved openings…" />
       ) : list.length === 0 ? (
         <div className="empty">
           <p>Tap the bookmark on any opening to keep it here.</p>

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { HiExternalLink, HiRefresh, HiSearch } from "react-icons/hi";
-import Loader from "../components/Loader";
+import { SkeletonAdmin } from "../components/Skeleton";
 import usePageMeta from "../hooks/usePageMeta";
 
 // The admin sheet API is a Vercel function on this site, not the backend API
@@ -218,7 +218,7 @@ function OpeningsTab({ board, creating, onCreate, onReject }) {
             <button className="btn btn-secondary btn-sm" disabled={creating} onClick={() => onReject(picked).then(done)}>
               Reject
             </button>
-            <button className="btn btn-primary btn-sm" disabled={creating} onClick={() => onCreate(picked).then(done)}>
+            <button className={`btn btn-primary btn-sm${creating ? " is-busy" : ""}`} disabled={creating} onClick={() => onCreate(picked).then(done)}>
               {creating ? "Creating…" : "Create post"}
             </button>
           </div>
@@ -279,7 +279,7 @@ function PostCard({ post, labels, building, posting, busy, onOpen, onBuild, onRe
             {pics.map((src) => <img key={src} src={src} alt="" loading="lazy" />)}
           </button>
         ) : building ? (
-          <p className="post-building"><span className="pulse" aria-hidden /> Building the {reel ? "reel" : "preview"}… about {reel ? 5 : 3} minutes</p>
+          <p className="post-building is-busy">Building the {reel ? "reel" : "preview"}… about {reel ? 5 : 3} minutes</p>
         ) : (
           <p className="post-building">
             No preview yet.{" "}
@@ -580,16 +580,16 @@ function AdminFeed() {
 
   if (!board) {
     return (
-      <div className="page container">
-        {error ? (
+      error ? (
+        <div className="page container">
           <div className="empty-state">
             <h3>{error}</h3>
             <button className="btn btn-secondary" onClick={refresh}>Try again</button>
           </div>
-        ) : (
-          <Loader />
-        )}
-      </div>
+        </div>
+      ) : (
+        <SkeletonAdmin tabs={5} />
+      )
     );
   }
 
@@ -611,8 +611,8 @@ function AdminFeed() {
           <h1>Instagram</h1>
           <p className="stat-note">Pick openings, make a post, publish it.</p>
         </div>
-        <button className="btn btn-secondary btn-sm" onClick={refresh} disabled={refreshing} aria-label="Refresh">
-          <HiRefresh aria-hidden className={refreshing ? "spin" : ""} /> Refresh
+        <button className={`btn btn-secondary btn-sm${refreshing ? " is-busy" : ""}`} onClick={refresh} disabled={refreshing} aria-label="Refresh">
+          <HiRefresh aria-hidden /> Refresh
         </button>
       </div>
 
@@ -748,7 +748,7 @@ function AdminFeed() {
             <footer className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setOpenId(null)}>Close</button>
               {open.Status !== "Published" && (
-                <button className="btn btn-primary" disabled={posting(open.ID) || !!busy[open.ID]} onClick={() => publish(open)}>
+                <button className={`btn btn-primary${posting(open.ID) || busy[open.ID] ? " is-busy" : ""}`} disabled={posting(open.ID) || !!busy[open.ID]} onClick={() => publish(open)}>
                   Publish to Instagram
                 </button>
               )}

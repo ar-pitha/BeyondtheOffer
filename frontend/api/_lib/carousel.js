@@ -2,7 +2,7 @@
 // the swap that keeps a waiting post current. Used by admin-sheet.js (board, create, reject) and
 // automation/refresh.js (swap closed openings).
 
-import { TRUSTED, GROUPED, isOpen, alreadyPosted, igRejected, parseSheetDate, planQueue, pickOpenings } from "./queue.js";
+import { TRUSTED, GROUPED, isOpen, alreadyPosted, igRejected, parseSheetDate, planQueue, pickOpenings, batchYears, batchLabel } from "./queue.js";
 import { isBigBrand, companyOf } from "./brands.js";
 
 export { GROUPED };
@@ -22,20 +22,17 @@ const shortDate = (v) => {
 const tag = (v) => `#${name(v).toLowerCase().replace(/[^a-z0-9]/g, "")}`;
 const tags = (names, rest) => [...names.map(tag).filter((t) => t.length > 2 && t.length <= 20).slice(0, 2), ...rest].join(" ");
 const firstClose = (items, column) => shortDate(items.find((i) => parseSheetDate(i[column]))?.[column]);
-// The graduating year most of these openings take ("2026/2027 batch, BE/BTech" counts for both),
-// only when at least half of them name it
-function commonBatch(items) {
-  const counts = new Map();
-  for (const i of items) for (const y of new Set(String(i.Eligibility_Batch || "").match(/\b20[2-3]\d\b/g) || [])) counts.set(y, (counts.get(y) || 0) + 1);
-  const [year, n] = [...counts].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0] || [];
-  return n && n * 2 >= items.length ? year : "";
-}
+// Every batch the openings take, so nobody from 2024 or 2028 scrolls past a cover that only said
+// "2026" (Dec 3: Eaton took 2024-2026, GE HealthCare 2026-2029). Each opening's own batch is on its slide.
+const allBatches = (items) => batchLabel([...new Set(items.flatMap((i) => batchYears(i.Eligibility_Batch)))].sort());
+const batchOf = (i) => batchLabel(batchYears(i.Eligibility_Batch));
 // The first published pay figure, marked when it came from a job site rather than the company
 function bestPay(items) {
   const i = items.find((x) => /(₹|rs\.?\s*)\s*\d|\d\s*(lpa|lakh)/i.test(x.Salary_Stipend || ""));
   if (!i) return "";
   const pay = String(i.Salary_Stipend).replace(/\s*\(.*$/, "").replace(/^rs\.?\s*/i, "₹").trim();
-  return /unofficial|per |reported/i.test(i.Salary_Stipend) ? `${pay} (reported)` : pay;
+  // The cover drops bracketed text, so an estimate says so in words: "reportedly pays"
+  return /unofficial|per |reported/i.test(i.Salary_Stipend) ? `reportedly pays ${pay}` : `pays ${pay}`;
 }
 
 // Per category: its sheet tab, item ID prefix, closing-date column, what the picker shows, and
@@ -53,30 +50,30 @@ export const CATEGORIES = {
       const more = items.length - 2;
       const who = items.length === 1 ? names[0] : more > 0 ? `${names[0]}, ${names[1]} and ${more} more` : `${names[0]} and ${names[1]}`;
       const closes = firstClose(items, "Apply_By");
-      const batch = commonBatch(items);
+      const batch = allBatches(items);
       const pay = bestPay(items);
       const interns = items.every((i) => /intern|apprentice/i.test(`${i.Job_Type} ${i.Role}`));
       const roles = `${items.length} ${interns ? (items.length === 1 ? "internship" : "internships") : items.length === 1 ? "role" : "roles"}`;
       // The one carousel that reached past the followers (Nov 11: 1,349 reached, 27 shares) named
       // the batch on its cover and showed a stipend; "X, Y and Z hiring" covers sat at the median
-      const promise = pay ? `One pays ${pay}` : closes ? `First closes ${closes}` : "Who can apply and pay inside";
+      const promise = pay ? `One ${pay}` : closes ? `First closes ${closes}` : "Who can apply and pay inside";
       return {
         title: `${who} hiring freshers`,
         hook:
           items.length === 1
-            ? `${batch ? `*${batch}* batch? ` : ""}*${names[0]}* is hiring ${interns ? "interns" : "freshers"} | ${promise}`
+            ? `${batch ? `Are you *${batch}* batch? ${names[0]}` : `*${names[0]}*`} is hiring ${interns ? "interns" : "freshers"} | ${promise}`
             : batch
-              ? `*${batch}* batch? These ${roles} are open now | ${promise}`
+              ? `Are you *${batch}* batch? These ${roles} are open now | ${promise}`
               : `*${roles}* for freshers open now | ${promise}`,
         lines: items.map((i) => [name(i.Company), i.Role, i.Eligibility_Batch, [i.Location, i.Salary_Stipend].filter(Boolean).join(" · "), `Verified: ${i.Verified}`, shortDate(i.Apply_By) ? `Apply by ${i.Apply_By}` : ""]),
         caption: [
           items.length === 1
-            ? `${batch ? `${batch} batch, ` : ""}${names[0]} is hiring ${interns ? "interns" : "freshers"}${pay ? `, pay ${pay}` : ""}.`
+            ? `${batch ? `${batch} batch: ` : ""}${names[0]} is hiring ${interns ? "interns" : "freshers"}${pay ? ` and ${pay}` : ""}.`
             : batch
-              ? `${batch} batch, ${roles} open right now${pay ? ` and one pays ${pay}` : ""}.`
+              ? `${batch} batch: ${roles} open right now${pay ? ` and one ${pay}` : ""}.`
               : `${items.length} fresher roles open right now${closes ? `, the first closes ${closes}` : ""}.`,
           "",
-          ...items.map((i) => [name(i.Company), i.Role, shortDate(i.Apply_By) ? `apply by ${shortDate(i.Apply_By)}` : "open until filled"].filter(Boolean).join(" · ")),
+          ...items.map((i) => [name(i.Company), i.Role, batchOf(i) && `${batchOf(i)} batch`, shortDate(i.Apply_By) ? `apply by ${shortDate(i.Apply_By)}` : "open until filled"].filter(Boolean).join(" · ")),
           "",
           "Comment JOB and we'll DM you every apply link.",
         ],

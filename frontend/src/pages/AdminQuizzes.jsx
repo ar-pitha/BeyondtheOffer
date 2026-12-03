@@ -3,7 +3,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { HiPlus, HiPencil, HiTrash, HiX, HiCheck } from "react-icons/hi";
 import Modal from "../components/Modal";
-import Loader from "../components/Loader";
+import { SkeletonAdmin } from "../components/Skeleton";
 import Pagination from "../components/Pagination";
 import { SORTS, sortItems } from "../utils/sort";
 
@@ -114,7 +114,7 @@ function AdminQuizzes() {
     }
   };
 
-  if (loading) return <Loader />;
+  if (loading) return <SkeletonAdmin />;
 
   const filteredQuizzes = sortItems(
     quizzes.filter(q =>
@@ -303,7 +303,7 @@ function AdminQuizzes() {
                 <span className="btn-text">Cancel</span>
                 <HiX />
               </button>
-              <button type="submit" className="btn btn-primary btn-icon-mobile" disabled={submitting}>
+              <button type="submit" className={`btn btn-primary btn-icon-mobile${submitting ? " is-busy" : ""}`} disabled={submitting}>
                 <span className="btn-text">{submitting ? "Saving..." : editingId ? "Update" : "Create"}</span>
                 <HiCheck />
               </button>

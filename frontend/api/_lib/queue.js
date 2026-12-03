@@ -69,6 +69,23 @@ export function pickOpenings(rows, dateColumn, taken, size = 4) {
 const idsOf = (row) => String(row.Item_IDs || "").split(/[,\s]+/).filter(Boolean);
 const labelOf = (i) => String(i.Company || i.Organisation || i.Name || i.Headline || i.ID).replace(/\s*\([^)]*\)/g, "").trim();
 
+// Every batch year a text names, ranges spelled out: "2024-2026 batches" → [2024, 2025, 2026],
+// "2025/2026 grads" → [2025, 2026]. Experience ("0-2 yrs") isn't a year and is skipped.
+export function batchYears(text) {
+  const s = String(text || "");
+  const years = new Set();
+  for (const [, a, b] of s.matchAll(/\b(20[2-3]\d)\s*(?:-|–|to)\s*(20[2-3]\d)\b/g)) for (let y = +a; y <= +b && y - a < 8; y++) years.add(y);
+  for (const [y] of s.matchAll(/\b20[2-3]\d\b/g)) years.add(+y);
+  return [...years].sort();
+}
+
+// The years on a cover: "2026", "2025 or 2026", "2024, 2025 or 2026"; every year up to six, then a range
+export function batchLabel(years) {
+  if (!years.length) return "";
+  if (years.length > 6) return `${years[0]} to ${years[years.length - 1]}`;
+  return years.length === 1 ? String(years[0]) : `${years.slice(0, -1).join(", ")} or ${years[years.length - 1]}`;
+}
+
 // A company posted in the last 14 days isn't posted again under a different opening (Cisco went
 // out on Nov 20 and Nov 24, Qualcomm was drafted three more times). Govt keys on organisation +
 // post, since UPSC or SSC run several different exams at once. News has no key.
@@ -197,6 +214,13 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("_lib/queue.js")) {
   assert.deepStrictEqual(reposts["N-G1"].keep, ["TJ-9"]);
   assert.match(reposts["N-G1"].dropped[0].why, /^company posted /);
   assert.strictEqual(repostKey({ Organisation: "UPSC", Post_Exam: "CDS I 2027" }), "upsc :: cds i 2027");
+
+  assert.deepStrictEqual(batchYears("2024-2026 batches, 0-2 yrs (per talentd)"), [2024, 2025, 2026]);
+  assert.deepStrictEqual(batchYears("2025/2026 grads"), [2025, 2026]);
+  assert.deepStrictEqual(batchYears("Freshers (batch not stated)"), []);
+  assert.strictEqual(batchLabel([2024, 2025, 2026]), "2024, 2025 or 2026");
+  assert.strictEqual(batchLabel([2026]), "2026");
+  assert.strictEqual(batchLabel(batchYears("2024-2029")), "2024, 2025, 2026, 2027, 2028 or 2029");
 
   const tab = [
     { ID: "X1", Verified: "Official", Apply_By: day(9) },

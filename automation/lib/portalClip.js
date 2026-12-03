@@ -15,7 +15,7 @@ import { getBrowser } from "./render.js";
 const FPS = 30;
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
-const HIDE_CONSENT = "#onetrust-consent-sdk, #onetrust-banner-sdk, [id*='cookie-banner' i], [class*='cookie-banner' i], [id*='consent' i][role='dialog'], #truste-consent-track { display: none !important; }";
+const HIDE_CONSENT = "#onetrust-consent-sdk, #onetrust-banner-sdk, [id*='cookie-banner' i], [class*='cookie-banner' i], [id*='consent' i][role='dialog'], #truste-consent-track, .grecaptcha-badge { display: none !important; }";
 
 const MARK = ";background:rgba(255,214,10,.42);border-radius:6px;box-shadow:0 0 0 6px rgba(255,214,10,.42);";
 

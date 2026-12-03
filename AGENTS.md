@@ -1,0 +1,178 @@
+# AGENTS.md — BeyondTheOffer
+
+Project memory for coding agents. Read this before changing anything.
+
+## What this is
+
+BeyondTheOffer is a free careers site for students/freshers in India: tech jobs,
+government job notifications, hackathons/quizzes, and tech news. The site is a
+MERN app plus a Google-Sheets → MongoDB → Instagram automation pipeline.
+
+Live site: https://beyondtheoffer.vercel.app
+Repo: https://github.com/ar-pitha/BeyondTheOffer (branch `main`)
+Instagram: https://www.instagram.com/beyond_the.offer
+
+## Layout
+
+```
+frontend/     React 18 + Vite SPA (Vercel project, also hosts serverless functions)
+  api/        Vercel functions: instagram-webhook, admin-sheet, post-links
+  api/_lib/   Shared sheets/instagram/replies code (bundled by Vercel)
+  src/        pages, components, hooks, utils, index.css design system
+backend/      Express + Mongoose API (deployed to Vercel via backend/vercel.json)
+  controllers/ authController, jobController, quizController, newsController
+  models/      User, Job, Quiz, News
+  routes/      authRoutes etc.  server.js exports the app (no listen on Vercel)
+automation/   Node scripts run by GitHub Actions (sync, publish, reels, insights)
+  lib/        config, sheets, mongo, instagram, cloudinary, render, mapping, replies
+  templates/  reel.html (reels, story videos, carousel slides), brand.json
+.github/workflows/  sync.yml (6-hourly), autopost.yml (10:00 + 20:00 IST), publish.yml (admin button only)
+docs/         meta-app-review.md (Meta Advanced Access submission notes)
+```
+
+## Commands
+
+- Backend dev: `cd backend; npm install; npm run dev` (port 5000, nodemon)
+- Backend seed admin: `cd backend; npm run seed`
+- Frontend dev: `cd frontend; npm install; npm run dev` (port 3000, Vite proxies `/api` → :5000)
+- Frontend build: `cd frontend; npm run build`
+- Automation: `cd automation; npm install; npx playwright install chromium`
+  - `npm run sync` / `sync:dry`
+  - `npm run publish` / `publish:dry` / `publish:sample`
+  - Carousel preview without the sheet: `node publish.js --dry-run --sample --id CQ-SAMPLE-1` → `renders/CQ-SAMPLE-1/`
+  - Job reel preview (local only, never posts): `node jobreel.js --sample` or `node jobreel.js --id <CQ-ID>` → `renders/reel-preview/<ID>/reel.mp4`
+  - `npm run insights`
+
+There is no test suite and no lint/typecheck script configured. Verify with
+`npm run build` (frontend) and by running the relevant script with `--dry-run`
+for automation. Do not invent a test framework.
+
+## Environment (names only — never print values)
+
+- backend/.env: `MONGO_URI`, `JWT_SECRET`, `PORT`
+- frontend/.env(.local): `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`
+- frontend Vercel env: `SHEET_ID`, `GOOGLE_SA_JSON_B64`, `ADMIN_API_URL`/`VITE_API_URL`,
+  `IG_*`, `WEBSITE_URL`, `AI_REPLY_MODE`, `ANTHROPIC_MODEL`, `GH_DISPATCH_TOKEN`,
+  `POST_SLOTS_IST`
+- automation/.env: see `automation/.env.example` (Mongo, Sheets, IG, Cloudinary, GH token)
+
+`.env`, `automation/secrets/`, `automation/renders/`, `node_modules`, `dist`,
+`build`, `.vercel`, `*.local` are gitignored. Never commit or log secrets.
+`automation/.env` and `backend/.env` exist locally but must stay ignored.
+
+## Backend API
+
+Base `/api`. Auth via `Authorization: Bearer <jwt>` (`protect` + `adminOnly` live in
+`controllers/authController.js`).
+
+- `POST /auth/register`, `POST /auth/login`, `POST /auth/google`
+- `GET /auth/me` (auth), `GET /auth/users/count` (public), `GET /auth/users` (admin)
+- `GET /jobs`, `POST/PUT/DELETE /jobs/:id` (writes admin-only)
+- `GET /quizzes`, `POST/PUT/DELETE /quizzes/:id` (writes admin-only)
+- `GET /news?limit=`, `DELETE /news/:id` (soft-hides, admin-only)
+- `GET /views` (total site visits), `POST /views` (records one visit; public)
+
+Models: `User` (hashes password with bcrypt; JWT 1d or 100y if `rememberMe`),
+`Job` (`postedBy` required; `jobKind` tech|govt; optional auto fields `externalId`,
+`origin`, `verified`, `isActive`, `adminEdited`, `extra`), `Quiz` (`createdBy`;
+event types hackathon|quiz|ctf|contest), `News` (`externalId` unique),
+`Stat` (`key` unique, `value`; holds `siteViews`).
+
+## Frontend
+
+`src/App.jsx` owns auth state (localStorage/sessionStorage `user`) and themes.
+`axios.defaults.baseURL = ""` — all calls are same-origin `/api`. In dev Vite
+proxies to :5000; in production `frontend/vercel.json` forwards `/api/*` (except
+the three local functions) to the backend deployment.
+
+Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/register`)
+→ student app (`/`, `/news`, `/saved`, `/me`) → admin (`/admin`, `/admin/feed`,
+`/admin/jobs`, `/admin/quizzes`). Old `/jobs` and `/quizzes` redirect.
+
+- Jobs + quizzes are merged into one row shape in `hooks/useOpps.js`.
+- Saved items are localStorage-only (`bto-saved`), not server-side.
+- Dates: `utils/deadline.js`, `utils/sheetDate.js` (free-form sheet dates).
+- Styling is one vanilla CSS design system in `src/index.css`; light/dark via
+  `data-theme`. No Tailwind/CSS modules. Use CSS variables already defined.
+- `@react-oauth/google` for Google login; `react-hot-toast` for notifications;
+  `react-icons/hi` for icons; plain axios for HTTP.
+
+## Automation pipeline
+
+1. Claude scheduled task researches and writes rows + drafts to Google Sheet
+   "BeyondTheOffer Feed" (tabs: Tech_Jobs, Govt_Jobs, Hackathons_Quizzes,
+   Tech_News, Content_Queue, Run_Log, Comments_Log, Insights).
+2. `sync.yml` runs `automation/sync.js`: only `Status=Active` and
+   `Verified=Official|Multi-source` rows (Single-source only with
+   `--include-single`) become Mongo docs, keyed by `externalId`. Never deletes:
+   expired rows/deadlines set `isActive=false`. Documents with `adminEdited=true`
+   are never overwritten. Admin pages use `?includeInactive=true`.
+3. `publish.yml` runs `automation/publish.js` every 30 min: renders approved
+   `Content_Queue` rows as white carousels with real company logos (`lib/post.js` +
+   `templates/post.html`, logos from `lib/logos.js`; Playwright HTML → JPEG), uploads to
+   Cloudinary and publishes to Instagram. Every format (old Reel/Story drafts too) posts as a
+   carousel, except job posts (tech, govt, events) whose `Format` is Reel: the Carousel | Reel
+   switch on each post in `/admin/feed` (`set-format` in admin-sheet.js) sets it and rebuilds the
+   preview. `preview.js` then renders a faceless creator-style Reel (`lib/brollReel.js` +
+   `templates/broll.html`; hand-picked Mixkit footage in `lib/broll.js` and music in `lib/music.js`,
+   no keys, cached in `renders/_broll/`), uploads it as `.../preview/jobreel.mp4`, and publish.js
+   posts that exact video (`REEL_TRIAL=auto|manual` asks for a trial reel; Instagram refused that
+   permission for this app on Nov 19, and a refused trial falls back to a normal reel). News/AI are always carousels. Any other mp4 preview (old voiced reels)
+   is skipped until it is regenerated. `reels.js`/`lib/voice.js` remain only for the admin "Publish to YouTube" button on
+   older reels (`lib/youtube.js`). `DRY_RUN` repo variable
+   defaults to true; manual dispatch uses the checkbox. `--check` is the cheap
+   due-check. `--now` ignores slots; `--id` targets one row.
+4. `frontend/api/instagram-webhook.js` handles comments/DMs: verifies
+   `X-Hub-Signature-256`, replies publicly, DMs links, logs to Comments_Log,
+   answers questions with Claude when `ANTHROPIC_API_KEY` is set
+   (`AI_REPLY_MODE=draft` logs instead of posting). Reply rules live in
+   `frontend/api/_lib/replies.js`; `automation/lib/replies.js` re-exports them so
+   both stay in sync.
+4b. `autopost.yml` runs `automation/autopost.js --slot carousel` at 10:00 IST and `--slot reel` at
+   20:00 IST (plus a backup 45 min later each). It groups a post straight from the free trusted
+   openings, renders the preview, approves it and calls `publish.js --id`. Hard rules, also enforced
+   in publish.js for every path: at most `DAILY_POST_LIMIT` (2) posts per IST day counting the
+   owner's hand-posted reels (`postsToday()` in `lib/instagram.js`; `--over-limit` overrides), and no
+   company posted in the last 14 days goes out again (`recentlyPosted`/`repostKey` in
+   `frontend/api/_lib/queue.js`, applied by `planQueue`). The daily research task no longer drafts
+   Content_Queue rows (docs/daily-task-prompt.md).
+5. `frontend/api/post-links.js` publicly serves the apply links for one post
+   (`/links/:id`). `frontend/api/admin-sheet.js` is the admin UI bridge to the
+   sheet and the GitHub "Post now" dispatch (requires an admin bearer token).
+
+All shared sheet/IG code lives in `frontend/api/_lib/` because Vercel only
+bundles files inside the frontend project. Prefer editing there, not duplicating
+in `automation/lib/`.
+
+## Deployment
+
+- Frontend + serverless functions → Vercel (`frontend/` root).
+- Backend API → Vercel (`backend/vercel.json` builds `server.js`), not Render
+  (README's Render section is stale). Serverless connection reuse is in `server.js`.
+- DB → MongoDB Atlas.
+- Automation → GitHub Actions using repository secrets/variables.
+
+## Conventions and gotchas
+
+- Keep admin mutations setting `adminEdited: true` so sync won't clobber them.
+- Deletions are soft hides (`isActive=false`) for synced content.
+- Dates from sheets are end-of-day IST (`18:29:59 UTC`); frontend uses IST-style
+  date helpers. Keep timezone handling consistent (`TIMEZONE=Asia/Kolkata`).
+- Google Sheet tab/column names are contract with the daily task; don't rename
+  without updating `automation/lib/mapping.js`, `frontend/api/_lib/sheets.js`,
+  and `admin-sheet.js`.
+- `AUTOMATION_USER_EMAIL` (or first admin) is the `postedBy`/`createdBy` owner for
+  synced docs; these refs are required.
+- API is same-origin by design (some Indian networks fail to reach the backend
+  domain); don't reintroduce a direct backend base URL in the frontend.
+- Keep comments sparse and in the existing style; the codebase uses plain JS,
+  functional React components, and no TypeScript.
+- README.md is partly outdated (Render/deployment, seed credentials). Prefer code
+  over docs when they disagree, and update docs if you change behavior.
+
+## Safe defaults
+
+- Run automation with `--dry-run` first; never publish to Instagram or mutate the
+  sheet/Mongo unless explicitly asked.
+- Don't commit, push, or create PRs unless asked.
+- Don't print env values or sheet contents containing personal data.

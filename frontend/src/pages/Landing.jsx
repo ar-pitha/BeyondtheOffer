@@ -6,6 +6,7 @@ import useOpps from "../hooks/useOpps";
 import usePageMeta from "../hooks/usePageMeta";
 import { daysUntil } from "../utils/deadline";
 import { trackSiteView } from "../utils/siteViews";
+import { SkeletonRows } from "../components/Skeleton";
 
 const SKELETON_ROWS = 4;
 
@@ -80,21 +81,6 @@ function SiteProof({ students }) {
   );
 }
 
-// Same footprint as OppRow, so the list doesn't jump when the data arrives.
-function SkeletonRow() {
-  return (
-    <li className="row skeleton-row" aria-hidden="true">
-      <div className="row-body">
-        <span className="skeleton skeleton-title" />
-        <span className="skeleton skeleton-org" />
-        <span className="skeleton skeleton-meta" />
-        <span className="skeleton skeleton-action" />
-      </div>
-      <span className="skeleton skeleton-stub" />
-    </li>
-  );
-}
-
 // For visitors: what this is, the next few deadlines, and one way in.
 function Landing() {
   usePageMeta(
@@ -149,14 +135,7 @@ function Landing() {
       <section className="landing-jobs" aria-busy={loading}>
         <h2 className="label">Closing next</h2>
         {loading ? (
-          <>
-            <span className="sr-only" role="status">Loading the latest openings…</span>
-            <ul className="rows">
-              {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-                <SkeletonRow key={i} />
-              ))}
-            </ul>
-          </>
+          <SkeletonRows count={SKELETON_ROWS} label="Loading the latest openings…" />
         ) : next.length === 0 ? (
           <p className="note">New openings land every morning.</p>
         ) : (

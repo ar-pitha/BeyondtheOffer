@@ -22,6 +22,7 @@ import { postDeck, profilePicture, EMOJI } from "./post.js";
 import { pickClips } from "./broll.js";
 import { pickMusic } from "./music.js";
 import { ffmpegPath } from "../reels.js";
+import { batchYears, batchLabel } from "../../frontend/api/_lib/queue.js";
 
 const FPS = 30;
 const TEMPLATE = path.join(ROOT, "templates", "broll.html");
@@ -97,10 +98,13 @@ export function planScenes(row, category, deck) {
   // Read from the lead opening only, since it's the one on screen. "Summer 2027" in an intern title
   // is when the internship runs, not a batch; "returning to degree" means pre-final year.
   const leadText = [lead.title, ...(lead.rows || []).map((r) => r.value)].join(" ");
-  const years = new Set([...leadText.matchAll(/\b(20[2-3]\d)\s*(?:batch(?:es)?|grads?|graduates?|freshers|pass(?:ing)?[- ]?outs?)\b/gi)].map((m) => m[1]));
-  const batch = years.size && years.size <= 2 && [...years].sort().join(" & ");
+  // Every batch it takes, from the Eligibility row ("2024-2026 batches" → "2024, 2025 or 2026"),
+  // so a 2024 or 2028 grad who can apply doesn't scroll past a reel that only said 2026
+  const stated = batchYears(lead.rows?.find((r) => /^eligibility$/i.test(r.label))?.value);
+  const inText = [...leadText.matchAll(/\b(20[2-3]\d)\s*(?:batch(?:es)?|grads?|graduates?|freshers|pass(?:ing)?[- ]?outs?)\b/gi)].map((m) => +m[1]);
+  const batch = batchLabel(stated.length ? stated : [...new Set(inText)].sort());
   const preFinal = /returning to (?:their |the )?degree|pre-?final/i.test(leadText);
-  const forWho = batch ? `${batch} batch, this is for you` : preFinal ? "pre-final year, this is for you" : category === "tech" && "freshers, this is for you";
+  const forWho = batch ? `${batch} batch? this is for you` : preFinal ? "pre-final year, this is for you" : category === "tech" && "freshers, this is for you";
   const hook = {
     kind: "hook",
     items: [

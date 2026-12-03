@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
-import Loader from "../components/Loader";
+import { SkeletonAdmin } from "../components/Skeleton";
 import Pagination from "../components/Pagination";
 
 function AdminDashboard() {
@@ -37,7 +37,7 @@ function AdminDashboard() {
     fetchStats();
   }, []);
 
-  if (loading) return <Loader />;
+  if (loading) return <SkeletonAdmin stats={4} />;
   const visibleUsers = users.slice((userPage - 1) * 10, userPage * 10);
 
   return (

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import usePageMeta from "../hooks/usePageMeta";
 import { formatDate } from "../utils/deadline";
+import { SkeletonStories } from "../components/Skeleton";
 
 function News() {
   usePageMeta("Tech news", "Short tech news for students, and why each story matters for your career.");
@@ -21,7 +22,7 @@ function News() {
       </header>
 
       {state.loading ? (
-        <p className="note">Loading…</p>
+        <SkeletonStories />
       ) : state.error ? (
         <p className="note">{state.error}</p>
       ) : state.items.length === 0 ? (
