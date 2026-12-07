@@ -1,4 +1,4 @@
-// Local preview of the faceless job reel (lib/brollReel.js). Only renders; never uploads or posts.
+// Local preview of the job reel (lib/cityReel.js, the "companies hiring" map). Only renders; never uploads or posts.
 //   node jobreel.js --sample             fixture CQ-SAMPLE-1, no sheet needed
 //   node jobreel.js --id CQ-20261117-01  a real Content_Queue row (reads the sheet, writes nothing)
 //   --variant 2                          different shots and music for the same post
@@ -9,7 +9,7 @@ import path from "node:path";
 import { ROOT, TABS } from "./lib/config.js";
 import { closeBrowser } from "./lib/render.js";
 import { categoryForRow } from "./lib/category.js";
-import { buildJobReel, REEL_CATEGORIES } from "./lib/brollReel.js";
+import { buildJobReel, REEL_CATEGORIES } from "./lib/cityReel.js";
 
 const argv = process.argv.slice(2);
 const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
@@ -36,7 +36,7 @@ try {
   const reel = await buildJobReel(row, outDir, { category, items, variant: Number(arg("--variant") || 0) });
   console.log(`Reel ready: ${reel.file}`);
   console.log(`  ${reel.seconds.toFixed(1)}s, ${reel.scenes.length} scenes, music: ${reel.track}, built in ${Math.round((Date.now() - started) / 1000)}s`);
-  reel.clips.forEach((c, i) => console.log(`  scene ${i + 1}: ${reel.scenes[i].items.map((x) => x.text || x.company || x.chips?.join(" ")).filter(Boolean).join(" / ")}  ← ${c.about} (mixkit ${c.id})`));
+  reel.scenes.forEach((s, i) => console.log(`  scene ${i + 1} (${s.kind}): ${s.items.map((x) => x.text).join(" / ")}`));
 } catch (err) {
   console.error(`job reel failed: ${err.message}`);
   process.exitCode = 1;

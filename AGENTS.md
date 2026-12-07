@@ -113,9 +113,11 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
    Cloudinary and publishes to Instagram. Every format (old Reel/Story drafts too) posts as a
    carousel, except job posts (tech, govt, events) whose `Format` is Reel: the Carousel | Reel
    switch on each post in `/admin/feed` (`set-format` in admin-sheet.js) sets it and rebuilds the
-   preview. `preview.js` then renders a faceless creator-style Reel (`lib/brollReel.js` +
-   `templates/broll.html`; hand-picked Mixkit footage in `lib/broll.js` and music in `lib/music.js`,
-   no keys, cached in `renders/_broll/`), uploads it as `.../preview/jobreel.mp4`, and publish.js
+   preview. `preview.js` then renders the "companies hiring" map Reel (`lib/cityReel.js` +
+   `templates/city.html`: a drawn dark city map, the camera flying building to building with a counter,
+   company/batch/pay cards and one caption phrase at a time, a "WAIT!" site plug and a share/comment
+   close; no footage, Mixkit music from `lib/music.js` cached in `renders/_broll/`; the older stock-footage
+   reel `lib/brollReel.js` is no longer used), uploads it as `.../preview/jobreel.mp4`, and publish.js
    posts that exact video (`REEL_TRIAL=auto|manual` asks for a trial reel; Instagram refused that
    permission for this app on Nov 19, and a refused trial falls back to a normal reel). News/AI are always carousels. Any other mp4 preview (old voiced reels)
    is skipped until it is regenerated. `reels.js`/`lib/voice.js` remain only for the admin "Publish to YouTube" button on
@@ -129,7 +131,8 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
    `frontend/api/_lib/replies.js`; `automation/lib/replies.js` re-exports them so
    both stay in sync.
 4b. `autopost.yml` runs `automation/autopost.js --slot carousel` at 10:00 IST and `--slot reel` at
-   18:30 IST (plus a backup 45 min later each). It groups a post straight from the free trusted
+   18:30 IST (plus a backup 45 min later each). The reel carries 3-5 openings, big names first. A
+   `--dry-run` reports the daily limits but still picks and renders. It groups a post straight from the free trusted
    openings, renders the preview, approves it and calls `publish.js --id`. Hard rules, also enforced
    in publish.js for every path: at most `DAILY_POST_LIMIT` (2) posts per IST day counting the
    owner's hand-posted reels (`postsToday()` in `lib/instagram.js`; `--over-limit` overrides), and no

@@ -23,6 +23,7 @@ if (!["carousel", "reel"].includes(slot)) throw new Error("Usage: node autopost.
 const dryRun = isDryRun();
 const FORMAT = slot === "reel" ? "Reel" : "Carousel";
 const CAROUSEL_SIZE = { min: 3, max: 6 };
+const REEL_SIZE = { min: 3, max: 5 };
 const DAY = 86_400_000;
 
 const node = (...args) => {
@@ -54,15 +55,17 @@ function freeOpenings(queue, tabRows, today) {
   return out;
 }
 
-// Reel: one opening, a name students search for first (tech, then govt, then hackathons)
+// Reel: 3-5 openings of one kind for the "companies hiring" map reel (lib/cityReel.js), names
+// students search for first (tech, then govt, then hackathons)
 // Carousel: 3-6 openings of one kind, tech first, smaller companies (big names are kept for reels)
 function pick(free) {
   if (slot === "reel") {
     for (const category of ["tech", "govt", "events"]) {
-      const big = free[category].find((r) => isBigBrand(companyOf(r)));
-      if (big) return { category, items: [big] };
+      const big = (r) => (isBigBrand(companyOf(r)) ? 0 : 1);
+      const items = [...free[category]].sort((a, b) => big(a) - big(b)).slice(0, REEL_SIZE.max);
+      if (items.length >= REEL_SIZE.min) return { category, items };
     }
-    for (const category of ["tech", "events", "govt"]) if (free[category][0]) return { category, items: [free[category][0]] };
+    for (const category of ["tech", "events", "govt"]) if (free[category][0]) return { category, items: free[category].slice(0, REEL_SIZE.max) };
     return null;
   }
   for (const category of ["tech", "govt", "events"]) {
@@ -77,8 +80,10 @@ async function main() {
   const { date: today } = nowInZone();
   const ig = await import("./lib/instagram.js");
   const posted = await ig.postsToday();
-  if (posted.length >= ig.DAILY_POST_LIMIT) return console.log(`Done for today: ${posted.length} post(s) already (${posted.map((m) => m.kind).join(", ")}), limit ${ig.DAILY_POST_LIMIT}.`);
-  if (posted.some((m) => m.kind === slot)) return console.log(`A ${slot} already went out today; the ${slot} slot is done.`);
+  // A dry run only says so and goes on to pick and render, so a preview works any time of day
+  const stop = (why) => (dryRun ? console.log(`[dry run] ${why} (a real run would stop here)`) : console.log(why) || true);
+  if (posted.length >= ig.DAILY_POST_LIMIT && stop(`Done for today: ${posted.length} post(s) already (${posted.map((m) => m.kind).join(", ")}), limit ${ig.DAILY_POST_LIMIT}.`)) return;
+  if (posted.some((m) => m.kind === slot) && stop(`A ${slot} already went out today; the ${slot} slot is done.`)) return;
 
   const [queue, ...read] = await Promise.all([TABS.queue, ...Object.values(CATEGORIES).map((c) => c.tab)].map((t) => readTab(t)));
   const tabRows = Object.fromEntries(Object.values(CATEGORIES).map((c, i) => [c.tab, read[i].rows]));
@@ -99,7 +104,7 @@ async function main() {
     const { categoryForRow } = await import("./lib/category.js");
     const { closeBrowser } = await import("./lib/render.js");
     if (slot === "reel") {
-      const { buildJobReel } = await import("./lib/brollReel.js");
+      const { buildJobReel } = await import("./lib/cityReel.js");
       const reel = await buildJobReel(row, outDir, { category: categoryForRow(row) });
       console.log(`[dry run] reel ${reel.seconds.toFixed(1)}s → ${reel.file}`);
     } else {
