@@ -55,7 +55,7 @@ function freeOpenings(queue, tabRows, today) {
   return out;
 }
 
-// Reel: 3-5 openings of one kind for the "batch line" metro reel (lib/metroReel.js), names
+// Reel: 3-5 openings of one kind for the terminal reel (lib/termReel.js), names
 // students search for first (tech, then govt, then hackathons)
 // Carousel: 3-6 openings of one kind, tech first, smaller companies (big names are kept for reels)
 function pick(free) {
@@ -104,7 +104,7 @@ async function main() {
     const { categoryForRow } = await import("./lib/category.js");
     const { closeBrowser } = await import("./lib/render.js");
     if (slot === "reel") {
-      const { buildJobReel } = await import("./lib/metroReel.js");
+      const { buildJobReel } = await import("./lib/termReel.js");
       const reel = await buildJobReel(row, outDir, { category: categoryForRow(row) });
       console.log(`[dry run] reel ${reel.seconds.toFixed(1)}s → ${reel.file}`);
     } else {

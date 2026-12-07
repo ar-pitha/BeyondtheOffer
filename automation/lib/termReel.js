@@ -1,16 +1,16 @@
-// Job posts (tech, govt, events) → "the 2026 batch line", a metro-map Reel, 1080x1920 H.264, about
-// 27-30 s, drawn entirely in templates/metro.html (no footage, no voice; music plus a station chime):
-//   intro   "THE 2026 BATCH LINE" / "5 companies hiring *2026 batch*" over the whole line, every
-//           station's logo up                                                                  frame 0
-//   item    the train runs from YOU to each company's station with the camera riding behind; the
-//           departure board flips to the name (stop 2/5), a boarding pass prints: from your batch,
-//           to the company, role, gate = city, fare = pay. Caption one phrase at a time:
-//           "Next stop: *Qualcomm*" / "hiring associate developers" / "for *2024-26 batch*" / "reportedly pays *₹14-22 LPA*"
-//   wait    after the second stop, a platform announcement: every apply link is free on the site
-//   outro   "Last stop." / "Tag a *2026 batch* friend who needs this ride." / "Comment *JOB* and we'll DM every link."
+// Job posts (tech, govt, events) → a terminal Reel: our own tool at work, 1080x1920 H.264, about
+// 28-31 s, drawn entirely in templates/terminal.html (no footage, no voice; music plus a blip per find):
+//   intro   "5 companies hiring *2026 batch*" over a terminal that has run `bto scan --batch 2026`,
+//           every company's logo already in the result                                       frame 0
+//   item    `bto open qualcomm` types itself, the scan meter fills one block (3/5 found), the company
+//           compiles into a syntax-coloured card with its logo: role, batch, city, pay ("// reported"
+//           when it is), apply: "comment JOB". Caption one phrase at a time:
+//           "*Qualcomm* is hiring" / "associate agentic application" / "for *2024, 2025 or 2026 batch*" / "reportedly pays *₹14-22 LPA*"
+//   wait    after the second company: "// wait —  Every apply link is *free*." and the site typed and entered
+//   outro   `share --with ...` "Tag a *2026 batch* friend who needs this." / `comment JOB` "We'll DM you every link."
 // Why this shape (Dec 7): the owner liked a "companies hiring" map reel (a list the viewer can place,
-// numbers on every card, a reason to send it on) but wanted our own look, not that page's template.
-// Pay from an aggregator or an estimate says "reportedly", never shown as the company's figure.
+// numbers on every card, a reason to send it on) but wanted a look of our own that no jobs page uses.
+// Pay from an aggregator or an estimate says "reported", never shown as the company's figure.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -26,13 +26,14 @@ import { short, dayMonth, compactPay, rawFact, roleOf } from "./brollReel.js";
 import { batchYears, batchLabel } from "../../frontend/api/_lib/queue.js";
 
 const FPS = 30;
-const TEMPLATE = path.join(ROOT, "templates", "metro.html");
+const TEMPLATE = path.join(ROOT, "templates", "terminal.html");
 const SECONDS = { intro: 2.8, item: 4.1, wait: 3.0, outro: 4.6 };
-// How long the train takes between stations; the board settles and the pass prints after
-const TRAVEL = 1.15;
-const CHIME = "0.22*(lt(t,0.32)*sin(2*PI*659*t)*exp(-5*t)+gte(t,0.32)*sin(2*PI*523*(t-0.32))*exp(-4*(t-0.32)))";
+// When, into a company's turn, its card compiles (and the blip plays)
+const FOUND_AT = 0.7;
+// A short rising two-note blip, like a test passing
+const CHIME = "0.2*(lt(t,0.07)*sin(2*PI*1319*t)*exp(-18*t)+gte(t,0.07)*sin(2*PI*1760*(t-0.07))*exp(-14*(t-0.07)))";
 const MAX_ITEMS = 5;
-// The grid cover: the title over the whole line with every logo up, on screen from the first frame
+// The grid cover: the title over the finished scan with every logo in it, on screen from the first frame
 export const COVER_AT = 0.8;
 export const REEL_CATEGORIES = ["tech", "govt", "events"];
 
@@ -72,7 +73,7 @@ function payOf(card) {
 }
 
 // Pure: deck (lib/post.js) → what the template draws and when
-export function planMetroReel(row, category, deck, { sheetItems = [], reported = [], picture = null, seed = row.ID } = {}) {
+export function planTermReel(row, category, deck, { sheetItems = [], reported = [], picture = null, seed = row.ID } = {}) {
   const cards = deck.map((d) => d.slide).filter((s) => s.type === "item" && (s.company || s.title)).slice(0, MAX_ITEMS);
   if (!cards.length) throw new Error("no openings to put in a reel");
   const keyword = deck.find((d) => d.slide.type === "profile")?.slide.keyword || "JOB";
@@ -83,8 +84,7 @@ export function planMetroReel(row, category, deck, { sheetItems = [], reported =
   const anyIntern = cards.every((c) => /intern|apprentice/i.test(c.title));
   const who = batch ? `${batch} batch` : anyIntern ? "students" : "freshers";
   const noun = category === "govt" ? (n === 1 ? "department" : "departments") : n === 1 ? "company" : "companies";
-  // "2022 to 2029 batch" is long for the pass; "2022-29" says the same
-  const span = (years) => (years.length > 2 ? `${years[0]}-${String(years.at(-1)).slice(2)}` : years.join(" & "));
+  const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
   const items = cards.map((c, i) => {
     const company = short(c.company || c.title, 22);
@@ -95,19 +95,23 @@ export function planMetroReel(row, category, deck, { sheetItems = [], reported =
     const deadline = c.rows?.find((r) => DEADLINE_LABEL.test(r.label) && r.value !== "Open until filled");
     const when = deadline ? `${/register/i.test(deadline.label) ? "register" : "apply"} by ${dayMonth(deadline.value)}` : "";
     const forWho = years.length ? `${batchLabel(years)} batch` : /intern/i.test(c.title) ? "students" : "freshers";
+    const code = codeOf(c);
     return {
       company,
+      slug: slug(company),
       logo: c.logo || null,
-      code: codeOf(c),
-      from: years.length ? `${span(years)} batch` : /intern/i.test(c.title) ? "Students" : "Freshers",
-      role: short(role, 36),
-      fareLabel: pay ? "PAY" : deadline ? "APPLY BY" : "STATUS",
-      fare: pay || (deadline ? dayMonth(deadline.value) : "Open now"),
-      fareNote: pay && reported[i] ? "REPORTED" : pay && when ? when.toUpperCase() : "",
+      // the card's lines, coloured by type in the template
+      fields: [
+        { key: "role", value: short(role, 30) },
+        { key: "batch", value: years.length ? (years.length > 4 ? [`${years[0]}..${years.at(-1)}`] : years) : /intern/i.test(c.title) ? "students" : "freshers" },
+        code && { key: "city", value: code },
+        pay ? { key: "pay", value: pay, note: reported[i] ? "reported" : "" } : when ? { key: "deadline", value: dayMonth(deadline.value) } : { key: "status", value: "open now" },
+        { key: "apply", value: `comment ${keyword}` },
+      ].filter(Boolean),
       // One phrase at a time, the way the caption of a voiced reel reads
       phrases: [
-        `Next stop: *${company}*`,
-        category === "events" ? "open for teams" : `hiring ${short(role, 34)}`,
+        category === "events" ? `*${company}* is open for teams` : `*${company}* is hiring`,
+        category === "events" ? `${short(role, 34)}` : short(role, 34),
         `for *${forWho}*`,
         pay ? `${reported[i] ? "reportedly pays" : "pays"} *${pay}*` : when ? `*${when}*` : "*apply early*",
       ],
@@ -130,19 +134,20 @@ export function planMetroReel(row, category, deck, { sheetItems = [], reported =
 
   return {
     seed,
-    travel: TRAVEL,
-    lineName: `THE ${who.toUpperCase()} LINE`,
-    lineCode: `LINE ${allYears.at(-1) || "IN"}`,
+    command: `bto scan --batch ${allYears.length ? (allYears.length > 1 ? `${allYears[0]}..${allYears.at(-1)}` : allYears[0]) : "freshers"}`,
+    keyword,
+    waitAfter: Math.min(2, n),
+    shareCmd: `share --with "your ${who} friend"`,
     title: `${n} ${noun} hiring *${who}*`,
     items,
     site: WEBSITE_URL.replace(/^https?:\/\//, "").replace(/\/$/, ""),
     picture,
     annTitle: "Every apply link is *free*.",
     annSub: "All of them, checked daily, on our site",
-    closing: ["Last stop.", `Tag a *${who}* friend who needs this ride.`, `Comment *${keyword}* and we'll DM every link.`],
+    closing: [`Tag a *${who}* friend who needs this.`, `We'll DM you *every link*.`],
     segments,
-    // when the train pulls into each station, for the chime
-    arrivals: segments.filter((x) => x.kind === "item").map((x) => Number((x.start + TRAVEL - 0.1).toFixed(3))),
+    // when each company's card compiles, for the blip
+    arrivals: segments.filter((x) => x.kind === "item").map((x) => Number((x.start + FOUND_AT).toFixed(3))),
     total: Number(start.toFixed(3)),
   };
 }
@@ -165,7 +170,7 @@ export async function buildJobReel(row, outDir, { category = "tech", items, vari
   for (const c of cards) c.logo = c.lookup ? await logoFor(c.lookup).catch(() => null) : null;
   const reported = cards.length === kept.length ? kept.map((it) => /unofficial|aggregator|expected|estimate|glassdoor|ambitionbox|\bper [a-z]/i.test(`${it.Salary_Stipend || ""} ${it.Prizes_Perks || ""}`)) : [];
   const seed = `${row.ID}|${variant}`;
-  const plan = planMetroReel(row, category, deck, { sheetItems: kept, reported, picture: await profilePicture().catch(() => null), seed });
+  const plan = planTermReel(row, category, deck, { sheetItems: kept, reported, picture: await profilePicture().catch(() => null), seed });
   const ffmpeg = await ffmpegPath();
   const music = await pickMusic(seed, ffmpeg);
   const total = plan.total;
@@ -174,8 +179,8 @@ export async function buildJobReel(row, outDir, { category = "tech", items, vari
   const { proc, done } = run(ffmpeg, [
     "-y", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "png", "-i", "-",
     "-ss", music.start.toFixed(2), "-i", music.file,
-    // A two-note station chime (E5 then C5, fading) each time the train pulls in
-    "-f", "lavfi", "-i", `aevalsrc='${CHIME}|${CHIME}':s=44100:d=1.2`,
+    // A rising two-note blip each time a company's card compiles
+    "-f", "lavfi", "-i", `aevalsrc='${CHIME}|${CHIME}':s=44100:d=0.6`,
     "-filter_complex",
     `[0:v]noise=alls=3:allf=t,format=yuv420p[v];` +
       `[1:a]atrim=0:${total},asetpts=PTS-STARTPTS,afade=t=in:d=0.15,afade=t=out:st=${(total - 1).toFixed(2)}:d=1,volume=0.8,aformat=sample_rates=44100:channel_layouts=stereo[m];` +
