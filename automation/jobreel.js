@@ -1,4 +1,4 @@
-// Local preview of the job reel (lib/termReel.js, the terminal "bto scan" reel). Only renders; never uploads or posts.
+// Local preview of the job reel (lib/metroReel.js, the "batch line" metro map). Only renders; never uploads or posts.
 //   node jobreel.js --sample             fixture CQ-SAMPLE-1, no sheet needed
 //   node jobreel.js --id CQ-20261117-01  a real Content_Queue row (reads the sheet, writes nothing)
 //   --variant 2                          different shots and music for the same post
@@ -9,7 +9,7 @@ import path from "node:path";
 import { ROOT, TABS } from "./lib/config.js";
 import { closeBrowser } from "./lib/render.js";
 import { categoryForRow } from "./lib/category.js";
-import { buildJobReel, REEL_CATEGORIES } from "./lib/termReel.js";
+import { buildJobReel, REEL_CATEGORIES } from "./lib/metroReel.js";
 
 const argv = process.argv.slice(2);
 const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
