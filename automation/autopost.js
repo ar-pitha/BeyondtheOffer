@@ -8,6 +8,7 @@
 //   3. preview.js renders it, it is approved, publish.js posts it (which checks the limit again)
 //   node autopost.js --slot carousel|reel
 //   node autopost.js --slot reel --dry-run   pick and render locally; writes nothing, posts nothing
+//   node autopost.js --slot reel --again     post even though a reel already went out today (limit still holds)
 
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -83,7 +84,8 @@ async function main() {
   // A dry run only says so and goes on to pick and render, so a preview works any time of day
   const stop = (why) => (dryRun ? console.log(`[dry run] ${why} (a real run would stop here)`) : console.log(why) || true);
   if (posted.length >= ig.DAILY_POST_LIMIT && stop(`Done for today: ${posted.length} post(s) already (${posted.map((m) => m.kind).join(", ")}), limit ${ig.DAILY_POST_LIMIT}.`)) return;
-  if (posted.some((m) => m.kind === slot) && stop(`A ${slot} already went out today; the ${slot} slot is done.`)) return;
+  // --again: a second post of this kind today, asked for by hand (the daily limit above still holds)
+  if (posted.some((m) => m.kind === slot) && !argv.includes("--again") && stop(`A ${slot} already went out today; the ${slot} slot is done.`)) return;
 
   const [queue, ...read] = await Promise.all([TABS.queue, ...Object.values(CATEGORIES).map((c) => c.tab)].map((t) => readTab(t)));
   const tabRows = Object.fromEntries(Object.values(CATEGORIES).map((c, i) => [c.tab, read[i].rows]));
