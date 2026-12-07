@@ -119,7 +119,7 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
    prints per company (batch, role, gate = city, pay), a platform announcement plugs the site and the
    close asks to tag a friend and comment; no footage, Mixkit music from `lib/music.js` plus a station
    chime; every reel uses it; the older stock-footage reel `lib/brollReel.js` is no longer used), uploads it as `.../preview/jobreel.mp4`, and publish.js
-   posts that exact video (`REEL_TRIAL=auto|manual` asks for a trial reel; Instagram refused that
+   posts that exact video (every reel asks to be a trial reel, `REEL_TRIAL` defaults to auto in the workflows, `off` stops it; Instagram refused that
    permission for this app on Nov 19, and a refused trial falls back to a normal reel). News/AI are always carousels. Any other mp4 preview (old voiced reels)
    is skipped until it is regenerated. `reels.js`/`lib/voice.js` remain only for the admin "Publish to YouTube" button on
    older reels (`lib/youtube.js`). `DRY_RUN` repo variable
