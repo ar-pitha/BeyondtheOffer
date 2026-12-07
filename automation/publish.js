@@ -1,6 +1,6 @@
 // Approved Content_Queue rows → Instagram as a white carousel with company logos (lib/post.js).
 // Job posts (tech, govt, events) whose Format is Reel (picked in /admin/feed) go out as a faceless
-// "companies hiring" map Reel instead (lib/cityReel.js): the exact video approved in the preview. Preview one
+// "batch line" metro Reel instead (lib/metroReel.js): the exact video approved in the preview. Preview one
 // locally with jobreel.js. News and AI always go out as carousels.
 //   Runs only when "Publish to Instagram" is pressed in the admin (publish.yml has no timer).
 //   node publish.js              publish one due row (only inside POST_SLOTS_IST unless scheduled)
@@ -23,7 +23,7 @@ import { closeBrowser } from "./lib/render.js";
 import { hasCloudinary, uploadSlides, uploadVideo } from "./lib/cloudinary.js";
 import { renderPost, EMOJI } from "./lib/post.js";
 import { categoryForRow } from "./lib/category.js";
-import { buildJobReel, REEL_CATEGORIES, COVER_AT } from "./lib/cityReel.js";
+import { buildJobReel, REEL_CATEGORIES, COVER_AT } from "./lib/metroReel.js";
 
 const dryRun = isDryRun();
 const sample = hasFlag("sample");

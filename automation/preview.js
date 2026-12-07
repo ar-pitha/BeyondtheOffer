@@ -5,7 +5,7 @@ import { closeBrowser } from "./lib/render.js";
 import { renderPost } from "./lib/post.js";
 import { categoryForRow } from "./lib/category.js";
 import { uploadSlides, uploadVideo, hasCloudinary } from "./lib/cloudinary.js";
-import { buildJobReel, REEL_CATEGORIES } from "./lib/cityReel.js";
+import { buildJobReel, REEL_CATEGORIES } from "./lib/metroReel.js";
 import { GROUPED } from "../frontend/api/_lib/queue.js";
 
 if (!hasCloudinary()) throw new Error("Cloudinary is required for admin previews");
