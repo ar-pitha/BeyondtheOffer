@@ -130,7 +130,9 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
    answers questions with Claude when `ANTHROPIC_API_KEY` is set
    (`AI_REPLY_MODE=draft` logs instead of posting). Reply rules live in
    `frontend/api/_lib/replies.js`; `automation/lib/replies.js` re-exports them so
-   both stay in sync.
+   both stay in sync. `instagram-replies.yml` runs `automation/comments.js --loop` in GitHub Actions
+   (`_lib/commentsync.js`, a pass a minute) to answer whatever the webhook missed; it must not call
+   Vercel: polling the function every 30 s used up the Hobby plan and Vercel paused the site on Dec 14.
 4b. `autopost.yml` runs `automation/autopost.js --slot carousel` at 10:00 IST and `--slot reel` at
    18:30 IST (plus a backup 45 min later each). The reel carries 3-5 openings, big names first. A
    `--dry-run` reports the daily limits but still picks and renders. It groups a post straight from the free trusted
