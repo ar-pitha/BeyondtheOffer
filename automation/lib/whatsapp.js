@@ -137,6 +137,22 @@ async function announceJid(sock, meta, saveMeta) {
   return jid;
 }
 
+// Link to one channel message: whatsapp.com/channel/<code>/<server id>. A send doesn't wait for
+// the server's ack, so the server id is read back from the channel's newest messages: the one
+// with our message id, or the newest one.
+async function channelMessageLink(sock, jid, msgId) {
+  const node = await sock.query({
+    tag: "iq",
+    attrs: { id: sock.generateMessageTag(), type: "get", xmlns: "newsletter", to: "s.whatsapp.net" },
+    content: [{ tag: "messages", attrs: { type: "jid", jid, count: "5" } }],
+  });
+  const all = [];
+  const walk = (n) => (n?.tag === "message" && n.attrs?.server_id ? all.push(n.attrs) : Array.isArray(n?.content) && n.content.forEach(walk));
+  walk(node);
+  const hit = all.find((m) => m.id === msgId) || all.sort((a, b) => Number(b.server_id) - Number(a.server_id))[0];
+  return hit ? `${CHANNEL_URL}/${hit.server_id}` : "";
+}
+
 // The channel's JID (…@newsletter), found once from its invite link
 async function channelJid(sock, meta, saveMeta) {
   if (process.env.WA_CHANNEL_JID) return process.env.WA_CHANNEL_JID;
@@ -160,6 +176,7 @@ export async function listGroups() {
     if (channelOn()) {
       const c = await sock.newsletterMetadata("invite", CHANNEL_URL.split("/").pop()).then((m) => (m?.id ? sock.newsletterMetadata("jid", m.id) : m)).catch((e) => ({ error: e.message }));
       console.log(c?.id ? `${c.id}  channel  ${c.thread_metadata?.name?.text || c.name || ""}  (you: ${c.viewer_metadata?.role || "not an admin"})` : `channel ${CHANNEL_URL}: ${c?.error || "not found"}`);
+      if (c?.id) console.log(`newest channel post: ${await channelMessageLink(sock, c.id).catch((e) => e.message)}`);
     }
     await closeSock(sock);
   });
@@ -234,12 +251,17 @@ export async function postToWhatsApp({ text, imageUrl, only, remind }) {
     if (remind) targets.push(["reminder", owner, remind]);
     const sent = [];
     const failed = [];
+    let channelLink = "";
     try {
       for (const [where, findJid, own] of targets) {
         try {
           const jid = await findJid();
-          await (own ? sock.sendMessage(jid, { text: own }) : send(jid));
+          const msg = await (own ? sock.sendMessage(jid, { text: own }) : send(jid));
           sent.push(`${where} ${jid}`);
+          if (where === "channel") {
+            await settle(3000);
+            channelLink = await channelMessageLink(sock, jid, msg?.key?.id).catch(() => "");
+          }
         } catch (e) {
           failed.push(`${where}: ${e.message}`);
         }
@@ -248,6 +270,6 @@ export async function postToWhatsApp({ text, imageUrl, only, remind }) {
       await closeSock(sock);
     }
     if (!sent.length) throw new Error(failed.join("; "));
-    return { sent, failed };
+    return { sent, failed, channelLink };
   });
 }

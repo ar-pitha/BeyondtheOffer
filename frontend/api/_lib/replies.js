@@ -62,34 +62,13 @@ export function thanksReply(seed = "") {
 
 export const PUBLIC_LINKS_REPLY = "Thanks for your comment, please check your DM!";
 
-function utf8Size(text) {
-  return new TextEncoder().encode(text).length;
-}
-
-function fitUtf8(text, maxBytes) {
-  let end = text.length;
-  while (end > 0 && utf8Size(text.slice(0, end)) > maxBytes) end -= 1;
-  return text.slice(0, end);
-}
-
-// DM text with apply links. Instagram caps message text at 1000 UTF-8 bytes.
-// ponytail: the WhatsApp channel stands in for the site (/links/<ID>) while Vercel is paused
-// (since Dec 14); put the site lines back when it's up.
-export function buildLinksMessage(items) {
-  const lines = ["Here are the links from our post:", ""];
-  for (const item of items) {
-    if (!item.link) continue;
-    lines.push(`• ${item.label}`, `  ${item.link}`);
-  }
-  if (lines.length === 2) lines.push("Every opening with its apply link is on our WhatsApp channel.");
-  lines.push("", `Daily openings with apply links, on our WhatsApp channel: ${CHANNEL_URL}`, `Community: ${COMMUNITY_URL}`);
-
-  let text = lines.join("\n");
-  if (utf8Size(text) > 1000) {
-    const fallback = `\n\nFull list on our WhatsApp channel: ${CHANNEL_URL}`;
-    text = `${fitUtf8(text, 1000 - utf8Size(fallback)).replace(/\n[^\n]*$/, "")}${fallback}`;
-  }
-  return text;
+// The DM after the follow check: only the post's message on the WhatsApp channel (its apply links
+// are there; Content_Queue.WA_Channel_Link, saved by automation/publish.js), or the channel itself
+// for posts from before Dec 22.
+export function buildLinksMessage(channelLink) {
+  return channelLink
+    ? `Here's this post on our WhatsApp channel, with every apply link:\n${channelLink}\n\nFollow the channel there to get every new post.`
+    : `Every opening from this post, with its apply link, is on our WhatsApp channel. Follow it here:\n${CHANNEL_URL}`;
 }
 
 // Short answer drafted by Claude using only the post caption and the website link.

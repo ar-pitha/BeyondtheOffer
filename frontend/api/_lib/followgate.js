@@ -1,8 +1,9 @@
 // Comment → DM with a follow check, on Instagram's own messaging API (no paid tools).
 // 1. Someone comments a keyword: one private reply (Instagram allows one per comment, within
 //    7 days) asks them to follow and reply DONE. The public reply tells them to check their DMs.
-// 2. They reply in the DM: is_user_follow_business decides. Followers get the post's apply
-//    links; others are asked to follow first. If the check itself fails, they get the links.
+// 2. They reply in the DM: is_user_follow_business decides. Followers get the post's message on
+//    the WhatsApp channel (buildLinksMessage); others are asked to follow first. If the check
+//    itself fails, they get the link. The WhatsApp channel follow can't be checked, only asked.
 //    The reply is read by the webhook, and by the 10-minute sync when the webhook didn't get it.
 // DM_FOLLOW_GATE=off sends the links in the first DM instead.
 // Instagram only delivers these to the public once the app has Advanced Access for
@@ -10,13 +11,13 @@
 
 import { igRequest, sendPrivateReply, sendDirectMessage, listThreadMessages } from "./instagram.js";
 import { readTab, appendRow, updateRow, ensureTab, ensureColumns, nowInZone } from "./sheets.js";
-import { buildLinksMessage, COMMENTS_LOG_TAB, COMMENTS_LOG_HEADERS } from "./replies.js";
+import { buildLinksMessage, CHANNEL_URL, COMMENTS_LOG_TAB, COMMENTS_LOG_HEADERS } from "./replies.js";
 
 const HANDLE = "@beyond_the.offer";
 export const FOLLOW_PROMPT =
-  `Hey! The apply links for this post are ready.\n\nFollow ${HANDLE}, then tap DONE (or reply DONE) here and I'll send them.`;
+  `Hey! The apply links for this post are ready on our WhatsApp channel.\n\n1. Follow ${HANDLE} here on Instagram\n2. Follow our WhatsApp channel: ${CHANNEL_URL}\n\nThen tap DONE (or reply DONE) and I'll send you the link.`;
 const NOT_FOLLOWING =
-  `I can't see your follow yet. Follow ${HANDLE}, then tap DONE again and the links are yours.`;
+  `I can't see your follow yet. Follow ${HANDLE} (and our WhatsApp channel: ${CHANNEL_URL}), then tap DONE again and the link is yours.`;
 const PROFILE_URL = "https://www.instagram.com/beyond_the.offer";
 // A tap arrives as a postback with this payload (webhook), and as a "DONE" message in the thread
 export const DONE_PAYLOAD = "FOLLOW_DONE";
@@ -37,7 +38,7 @@ export async function startCommentDm({ commentId, items, websiteUrl, postId }) {
   const gated = gateOn();
   try {
     if (!gated) {
-      const res = await sendPrivateReply(commentId, buildLinksMessage(items, websiteUrl, postId));
+      const res = await sendPrivateReply(commentId, buildLinksMessage(await channelLinkFor(postId)));
       return { ok: true, status: "dm sent", recipientId: res.recipient_id || "" };
     }
     // DONE button attached under the message; a chip, then plain text, if Instagram refuses it
@@ -80,9 +81,11 @@ export async function itemsForRow(row) {
   return items;
 }
 
-async function itemsForPost(postId) {
-  const { rows: queue } = await readTab("Content_Queue");
-  return itemsForRow(queue.find((r) => r.ID === postId));
+// The post's message on the WhatsApp channel (Content_Queue.WA_Channel_Link, set by publish.js)
+async function channelLinkFor(postId) {
+  if (!postId) return "";
+  const { rows: queue } = await readTab("Content_Queue").catch(() => ({ rows: [] }));
+  return queue.find((r) => r.ID === postId)?.WA_Channel_Link || "";
 }
 
 // Someone we asked to follow said DONE: check the follow, then send the links or ask again.
@@ -100,13 +103,12 @@ async function answerDone(senderId, waiting, headers, websiteUrl) {
     return "asked again";
   }
   const postId = waiting[waiting.length - 1].Post_ID;
-  const items = await itemsForPost(postId).catch(() => []);
-  await sendDirectMessage(senderId, buildLinksMessage(items, websiteUrl, postId));
+  await sendDirectMessage(senderId, buildLinksMessage(await channelLinkFor(postId)));
   const { date, time } = nowInZone();
   for (const row of waiting) {
     await updateRow(COMMENTS_LOG_TAB, headers, row._row, {
       Status: "dm sent",
-      Reply_Text: `${date} ${time} links sent after follow`,
+      Reply_Text: `${date} ${time} channel link sent after follow`,
     }, { raw: true });
   }
   return "links sent";

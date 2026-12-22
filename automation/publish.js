@@ -376,8 +376,10 @@ async function shareOnWhatsApp(row, permalink, imageUrl) {
     const openings = await openingsForRow(row);
     if (!openings.length) console.log("WhatsApp: no apply links on this post, only the Story reminder goes out");
     const text = openings.length ? buildCommunityMessage(row, openings, permalink) : "";
-    const { sent, failed } = await postToWhatsApp({ text, imageUrl, remind: storyReminder(permalink) });
-    console.log(`Posted to WhatsApp: ${sent.join(", ")}`);
+    const { sent, failed, channelLink } = await postToWhatsApp({ text, imageUrl, remind: storyReminder(permalink) });
+    console.log(`Posted to WhatsApp: ${sent.join(", ")}${channelLink ? ` (${channelLink})` : ""}`);
+    // The comment DM sends this link (frontend/api/_lib/followgate.js)
+    if (channelLink) await updateRow(TABS.queue, await ensureColumns(TABS.queue, ["WA_Channel_Link"]), row._row, { WA_Channel_Link: channelLink });
     if (failed.length) console.warn(`WhatsApp partly failed: ${failed.join("; ")}`);
     await logRun(`whatsapp OK ${row.ID} (${sent.map((x) => x.split(" ")[0]).join("+")})${failed.length ? ` FAILED ${failed.join("; ").slice(0, 250)}` : ""}`).catch(() => {});
   } catch (err) {

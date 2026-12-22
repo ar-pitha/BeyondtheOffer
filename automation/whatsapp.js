@@ -8,15 +8,15 @@
 //   add --channel (or --community) to post to that one only, --remind for the owner's Story reminder only
 
 import { TABS, hasFlag, isDryRun } from "./lib/config.js";
-import { readTab, logRun } from "./lib/sheets.js";
+import { readTab, logRun, updateRow, ensureColumns } from "./lib/sheets.js";
 import { login, listGroups, postToWhatsApp, openingsForRow, buildCommunityMessage, storyReminder } from "./lib/whatsapp.js";
 import { COMMUNITY_URL, CHANNEL_URL } from "../frontend/api/_lib/replies.js";
 
 const argv = process.argv.slice(2);
 const arg = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : "");
 
-function report({ sent, failed }) {
-  console.log(`Sent to ${sent.join(", ")}`);
+function report({ sent, failed, channelLink }) {
+  console.log(`Sent to ${sent.join(", ")}${channelLink ? ` (${channelLink})` : ""}`);
   if (failed.length) console.warn(`Failed: ${failed.join("; ")}`);
 }
 
@@ -39,7 +39,9 @@ async function main() {
   const imageUrl = /^https:\/\/\S+\.(jpe?g|png)(\?|$)/i.test(row.Design_Link || "") ? row.Design_Link : "";
   if (isDryRun()) return console.log(`[dry run] ${imageUrl ? `image ${imageUrl}\n` : ""}${text}`);
   const only = hasFlag("channel") ? "channel" : hasFlag("community") ? "community" : undefined;
-  report(await postToWhatsApp({ text, imageUrl, only }));
+  const r = await postToWhatsApp({ text, imageUrl, only });
+  report(r);
+  if (r.channelLink) await updateRow(TABS.queue, await ensureColumns(TABS.queue, ["WA_Channel_Link"]), row._row, { WA_Channel_Link: r.channelLink });
   await logRun(`whatsapp OK ${id}`).catch(() => {});
 }
 
