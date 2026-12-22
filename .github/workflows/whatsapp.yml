@@ -1,0 +1,47 @@
+name: whatsapp
+
+# By hand only: a test message to the WhatsApp community, or one post's apply links again
+# (automation/whatsapp.js). The daily posts are sent by publish.js after each Instagram post.
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "Content_Queue ID to post (empty = test message)"
+        type: string
+        default: ""
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  whatsapp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SHEET_ID: ${{ secrets.SHEET_ID }}
+      GOOGLE_SA_JSON_B64: ${{ secrets.GOOGLE_SA_JSON_B64 }}
+      MONGO_URI: ${{ secrets.MONGO_URI }}
+      WA_GROUP_JID: ${{ vars.WA_GROUP_JID }}
+      TIMEZONE: Asia/Kolkata
+      DRY_RUN: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: automation/package-lock.json
+
+      - run: npm ci --ignore-scripts
+        working-directory: automation
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+      - name: Post
+        working-directory: automation
+        env:
+          POST_ID: ${{ inputs.id }}
+        run: |
+          if [ -n "$POST_ID" ]; then node whatsapp.js --id "$POST_ID"; else node whatsapp.js --test; fi

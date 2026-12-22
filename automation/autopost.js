@@ -1,14 +1,17 @@
-// Two posts a day with nobody opening the admin: a carousel in the morning and a reel in the
-// evening (autopost.yml), built from the openings the website shows (trusted, open, not yet on
-// Instagram). One run = one slot:
-//   1. stop if DAILY_POST_LIMIT (2) posts already went out today, counting reels posted by hand,
+// One carousel a day with nobody opening the admin (autopost.yml), 7 to 10 openings or stories,
+// the topic turning day by day: tech jobs, then tech news, then govt jobs (TOPIC_ROTATION). Reels
+// are the owner's own clips now, posted by hand. One run:
+//   1. stop if DAILY_POST_LIMIT (1) posts already went out today, counting reels posted by hand,
 //      or if today already has a post of this kind
-//   2. an admin-approved post of this kind goes first; otherwise a new one is grouped: no company
-//      posted in the last 14 days, none closing within a day
+//   2. an admin-approved carousel goes first; otherwise today's topic is grouped: no company
+//      posted in the last 14 days, none closing within a day. A topic with fewer than 7 free
+//      items hands the day to the next one that has them
 //   3. preview.js renders it, it is approved, publish.js posts it (which checks the limit again)
-//   node autopost.js --slot carousel|reel
-//   node autopost.js --slot reel --dry-run   pick and render locally; writes nothing, posts nothing
-//   node autopost.js --slot reel --again     post even though a reel already went out today (limit still holds)
+//      and shares the links in the WhatsApp community
+//   node autopost.js --slot carousel [--topic tech|news|govt]
+//   node autopost.js --slot carousel --dry-run    pick and render locally; writes nothing, posts nothing
+//   node autopost.js --slot carousel --again      post even though a carousel already went out today (limit still holds)
+//   node autopost.js --slot carousel --over-limit post even past DAILY_POST_LIMIT
 
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -23,7 +26,12 @@ const slot = argv.includes("--slot") ? argv[argv.indexOf("--slot") + 1] : "";
 if (!["carousel", "reel"].includes(slot)) throw new Error("Usage: node autopost.js --slot carousel|reel [--dry-run]");
 const dryRun = isDryRun();
 const FORMAT = slot === "reel" ? "Reel" : "Carousel";
-const CAROUSEL_SIZE = { min: 3, max: 6 };
+// 7+ slides of content: people swipe longer, and Instagram shows a carousel again (on its next
+// slide) to those who didn't swipe, which is where a carousel's extra reach comes from
+const CAROUSEL_SIZE = { min: 7, max: 10, fallback: 4 };
+const TOPICS = (process.env.TOPIC_ROTATION || "tech,news,govt").split(",").map((t) => t.trim()).filter(Boolean);
+const forcedTopic = argv.includes("--topic") ? argv[argv.indexOf("--topic") + 1] : "";
+const overLimit = argv.includes("--over-limit");
 const REEL_SIZE = { min: 3, max: 5 };
 const DAY = 86_400_000;
 
@@ -42,7 +50,14 @@ function freeOpenings(queue, tabRows, today) {
   const soonest = Date.now() + DAY;
   const out = {};
   for (const [category, cfg] of Object.entries(CATEGORIES)) {
-    if (cfg.news) continue;
+    if (cfg.news) {
+      // Stories from the last 3 days, newest first, one per headline
+      const fresh = Date.now() - 3 * DAY;
+      out[category] = (tabRows[cfg.tab] || [])
+        .filter((s) => s.ID && s.Headline && !alreadyPosted(s) && !igRejected(s) && !held.has(s.ID) && (parseSheetDate(s.Date)?.getTime() ?? 0) >= fresh)
+        .sort((a, b) => (parseSheetDate(b.Date)?.getTime() ?? 0) - (parseSheetDate(a.Date)?.getTime() ?? 0));
+      continue;
+    }
     const closes = (r) => parseSheetDate(r[cfg.date])?.getTime() ?? Infinity;
     const score = (r) => (/(₹|rs\.?\s*)\s*\d|lpa|lakh/i.test(r.Salary_Stipend || "") ? 2 : 0) + (/\b20[2-3]\d\b/.test(r.Eligibility_Batch || "") ? 1 : 0);
     const seen = new Set();
@@ -58,8 +73,27 @@ function freeOpenings(queue, tabRows, today) {
 
 // Reel: 3-5 openings of one kind for the "batch line" metro reel (lib/metroReel.js), names
 // students search for first (tech, then govt, then hackathons)
-// Carousel: 3-6 openings of one kind, tech first, smaller companies (big names are kept for reels)
-function pick(free) {
+// Today's topic: day number since 1970 (IST) through TOPIC_ROTATION
+const topicFor = (date) => TOPICS[Math.floor(Date.parse(`${date}T00:00:00Z`) / DAY) % TOPICS.length];
+
+// Carousel: 7-10 items of today's topic, big names first (they're what people search for and
+// share). Too few: the next topic in the rotation with 7+, then today's topic with 4+.
+function pickCarousel(free, today) {
+  const first = forcedTopic || topicFor(today);
+  const order = [first, ...TOPICS.filter((t) => t !== first)];
+  const big = (r) => (isBigBrand(companyOf(r)) ? 0 : 1);
+  const ranked = (category) => (category === "news" ? free.news || [] : [...(free[category] || [])].sort((a, b) => big(a) - big(b)));
+  for (const category of forcedTopic ? [first] : order) {
+    const items = ranked(category).slice(0, CAROUSEL_SIZE.max);
+    if (items.length >= CAROUSEL_SIZE.min) return { category, items, note: category === first ? "" : `${first} had under ${CAROUSEL_SIZE.min}` };
+  }
+  const items = ranked(first).slice(0, CAROUSEL_SIZE.max);
+  if (items.length >= CAROUSEL_SIZE.fallback) return { category: first, items, note: `only ${items.length} free` };
+  return null;
+}
+
+function pick(free, today) {
+  if (slot === "carousel") return pickCarousel(free, today);
   if (slot === "reel") {
     for (const category of ["tech", "govt", "events"]) {
       const big = (r) => (isBigBrand(companyOf(r)) ? 0 : 1);
@@ -69,12 +103,6 @@ function pick(free) {
     for (const category of ["tech", "events", "govt"]) if (free[category][0]) return { category, items: free[category].slice(0, REEL_SIZE.max) };
     return null;
   }
-  for (const category of ["tech", "govt", "events"]) {
-    const small = free[category].filter((r) => !isBigBrand(companyOf(r)));
-    const items = (small.length >= CAROUSEL_SIZE.min ? small : free[category]).slice(0, CAROUSEL_SIZE.max);
-    if (items.length >= CAROUSEL_SIZE.min) return { category, items };
-  }
-  return null;
 }
 
 async function main() {
@@ -83,7 +111,7 @@ async function main() {
   const posted = await ig.postsToday();
   // A dry run only says so and goes on to pick and render, so a preview works any time of day
   const stop = (why) => (dryRun ? console.log(`[dry run] ${why} (a real run would stop here)`) : console.log(why) || true);
-  if (posted.length >= ig.DAILY_POST_LIMIT && stop(`Done for today: ${posted.length} post(s) already (${posted.map((m) => m.kind).join(", ")}), limit ${ig.DAILY_POST_LIMIT}.`)) return;
+  if (posted.length >= ig.DAILY_POST_LIMIT && !overLimit && stop(`Done for today: ${posted.length} post(s) already (${posted.map((m) => m.kind).join(", ")}), limit ${ig.DAILY_POST_LIMIT}.`)) return;
   // --again: a second post of this kind today, asked for by hand (the daily limit above still holds)
   if (posted.some((m) => m.kind === slot) && !argv.includes("--again") && stop(`A ${slot} already went out today; the ${slot} slot is done.`)) return;
 
@@ -94,10 +122,10 @@ async function main() {
   let row = queue.rows.find((r) => r.Status === "Approved" && r.Publish_Confirmed === "Y" && r.Preview_Link && String(r.Format).toLowerCase() === slot);
   let reason = row && "approved in the admin";
   if (!row) {
-    const picked = pick(freeOpenings(queue.rows, tabRows, today));
-    if (!picked) return console.log(`Nothing to post in the ${slot} slot: not enough free trusted openings. Is the daily research task running?`);
+    const picked = pick(freeOpenings(queue.rows, tabRows, today), today);
+    if (!picked) return console.log(`Nothing to post in the ${slot} slot: not enough free trusted openings or fresh stories. Is the daily research task running?`);
     row = { ID: nextGroupId(queue.rows, today), Date: today, Format: FORMAT, Status: "Draft", ...carouselFields(picked.category, picked.items) };
-    reason = `grouped from ${picked.items.length} ${picked.category} opening(s): ${picked.items.map((i) => companyOf(i) || i.ID).join(", ")}`;
+    reason = `grouped from ${picked.items.length} ${picked.category} item(s)${picked.note ? ` (${picked.note})` : ""}: ${picked.items.map((i) => companyOf(i) || i.ID).join(", ")}`;
   }
   console.log(`${dryRun ? "[dry run] " : ""}${slot} slot → ${row.ID} "${row.Title}" (${reason})`);
 
@@ -128,7 +156,7 @@ async function main() {
     await updateRow(TABS.queue, h, fresh._row, { Status: "Approved", Publish_Confirmed: "Y" });
     await logRun(`autopost ${slot} ${row.ID}: ${reason}`).catch(() => {});
   }
-  node("publish.js", "--id", row.ID, "--now");
+  node("publish.js", "--id", row.ID, "--now", ...(overLimit ? ["--over-limit"] : []));
 }
 
 main().catch(async (err) => {

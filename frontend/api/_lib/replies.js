@@ -13,6 +13,9 @@ const PERSONAL = /(\b\d{10}\b|\+91[\s-]?\d{5}[\s-]?\d{5}|[\w.+-]+@[\w-]+\.[\w.]+
 
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}\p{Emoji_Component}\s]+$/u;
 
+// Every post's apply links also go here (automation/lib/whatsapp.js), so DMs and captions point to it
+export const COMMUNITY_URL = process.env.WHATSAPP_COMMUNITY_URL || "https://chat.whatsapp.com/Fj04PSGtzMo1ozg87bpFcT";
+
 export const COMMENTS_LOG_TAB = "Comments_Log";
 export const COMMENTS_LOG_HEADERS = [
   "Time_IST",
@@ -78,11 +81,11 @@ export function buildLinksMessage(items, websiteUrl, postId) {
     lines.push(`• ${item.label}`, `  ${item.link}`);
   }
   if (lines.length === 2) lines.push("Every opening with its apply link is on our website:");
-  lines.push("", `More openings, updated daily: ${site}`);
+  lines.push("", `Daily openings with apply links, on WhatsApp: ${COMMUNITY_URL}`, `More on the site: ${site}`);
 
   let text = lines.join("\n");
   if (utf8Size(text) > 1000) {
-    const fallback = `\n\nFull list: ${site}`;
+    const fallback = `\n\nFull list: ${site}\nOn WhatsApp: ${COMMUNITY_URL}`;
     text = `${fitUtf8(text, 1000 - utf8Size(fallback)).replace(/\n[^\n]*$/, "")}${fallback}`;
   }
   return text;

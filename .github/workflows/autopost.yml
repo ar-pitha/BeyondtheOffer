@@ -1,24 +1,29 @@
 name: autopost
 
-# Two posts a day, no admin needed (automation/autopost.js): a carousel at 10:00 IST and a reel at
-# 18:30 IST. Each slot has a backup run 45 minutes later because GitHub's cron often starts late;
-# the script skips a slot that already posted, and stops at 2 posts a day counting reels posted by
-# hand in the app.
+# One carousel a day, no admin needed (automation/autopost.js): 7-10 items, the topic turning
+# tech jobs → tech news → govt jobs. Reels are the owner's own clips, posted by hand. 19:00 IST,
+# when students are on their phones, with a backup run 45 minutes later because GitHub's cron often
+# starts late; the script skips a day that already has its post (DAILY_POST_LIMIT counts hand-posted
+# reels too). Each post's links also go to the WhatsApp community.
 on:
   schedule:
-    - cron: "30 4 * * *" # 10:00 IST carousel
-    - cron: "15 5 * * *" # 10:45 IST carousel backup
-    - cron: "0 13 * * *" # 18:30 IST reel
-    - cron: "45 13 * * *" # 19:15 IST reel backup
+    - cron: "30 13 * * *" # 19:00 IST
+    - cron: "15 14 * * *" # 19:45 IST backup
   workflow_dispatch:
     inputs:
-      slot:
-        description: "Which post"
+      topic:
+        description: "Topic (empty = today's in the rotation)"
         type: choice
         options:
-          - carousel
-          - reel
-        default: carousel
+          - ""
+          - tech
+          - news
+          - govt
+        default: ""
+      over_limit:
+        description: "Post even if today already has a post"
+        type: boolean
+        default: false
       dry_run:
         description: "Pick and render only, don't post"
         type: boolean
@@ -49,11 +54,19 @@ jobs:
       TIMEZONE: Asia/Kolkata
       FFMPEG_PATH: ffmpeg
       REEL_TRIAL: ${{ vars.REEL_TRIAL || 'auto' }} # every reel asks to be a trial reel; set the variable to off to stop
-      DAILY_POST_LIMIT: ${{ vars.DAILY_POST_LIMIT || '2' }}
+      DAILY_POST_LIMIT: ${{ vars.DAILY_POST_LIMIT || '1' }}
+      TOPIC_ROTATION: ${{ vars.TOPIC_ROTATION || 'tech,news,govt' }}
       WEBSITE_URL: ${{ vars.WEBSITE_URL || 'https://beyondtheoffer.vercel.app' }}
+      # After each Instagram post its apply links go to the WhatsApp community (automation/lib/whatsapp.js);
+      # the linked session is kept in MongoDB. Set the variable WHATSAPP to off to stop.
+      MONGO_URI: ${{ secrets.MONGO_URI }}
+      WHATSAPP: ${{ vars.WHATSAPP || 'on' }}
+      WA_GROUP_JID: ${{ vars.WA_GROUP_JID }}
       # Scheduled runs follow the repository variable DRY_RUN; manual runs use the checkbox
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || vars.DRY_RUN || 'true' }}
-      SLOT: ${{ inputs.slot || ((github.event.schedule == '0 13 * * *' || github.event.schedule == '45 13 * * *') && 'reel' || 'carousel') }}
+      SLOT: carousel
+      TOPIC_FLAG: ${{ inputs.topic && format('--topic {0}', inputs.topic) || '' }}
+      LIMIT_FLAG: ${{ inputs.over_limit && '--over-limit' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -84,7 +97,7 @@ jobs:
 
       - name: Post
         working-directory: automation
-        run: node autopost.js --slot "$SLOT"
+        run: node autopost.js --slot "$SLOT" $TOPIC_FLAG $LIMIT_FLAG
 
       - name: Keep renders
         if: always()

@@ -133,15 +133,26 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
    both stay in sync. `instagram-replies.yml` runs `automation/comments.js --loop` in GitHub Actions
    (`_lib/commentsync.js`, a pass a minute) to answer whatever the webhook missed; it must not call
    Vercel: polling the function every 30 s used up the Hobby plan and Vercel paused the site on Dec 14.
-4b. `autopost.yml` runs `automation/autopost.js --slot carousel` at 10:00 IST and `--slot reel` at
-   18:30 IST (plus a backup 45 min later each). The reel carries 3-5 openings, big names first. A
-   `--dry-run` reports the daily limits but still picks and renders. It groups a post straight from the free trusted
-   openings, renders the preview, approves it and calls `publish.js --id`. Hard rules, also enforced
-   in publish.js for every path: at most `DAILY_POST_LIMIT` (2) posts per IST day counting the
-   owner's hand-posted reels (`postsToday()` in `lib/instagram.js`; `--over-limit` overrides), and no
-   company posted in the last 14 days goes out again (`recentlyPosted`/`repostKey` in
-   `frontend/api/_lib/queue.js`, applied by `planQueue`). The daily research task no longer drafts
-   Content_Queue rows (docs/daily-task-prompt.md).
+4b. `autopost.yml` runs `automation/autopost.js --slot carousel` once a day at 19:00 IST (backup
+   19:45): one carousel of 7-10 items, the topic turning by IST day through `TOPIC_ROTATION`
+   (tech → news → govt); a topic with under 7 free items hands the day to the next one that has 7+,
+   then falls back to 4+. No more automatic reels: the owner posts their own clips by hand. Manual
+   dispatch takes `topic` and `over_limit`. A `--dry-run` reports the daily limit but still picks and
+   renders. Hard rules, also enforced in publish.js for every path: at most `DAILY_POST_LIMIT` (1)
+   posts per IST day counting the owner's hand-posted reels (`postsToday()` in `lib/instagram.js`;
+   `--over-limit` overrides), and no company posted in the last 14 days goes out again
+   (`recentlyPosted`/`repostKey` in `frontend/api/_lib/queue.js`, applied by `planQueue`). Each
+   carousel slide gets alt text and the cover is shared to the Story (`STORY_SHARE=off` stops it).
+   The daily research task no longer drafts Content_Queue rows (docs/daily-task-prompt.md).
+4c. WhatsApp community: after every Instagram post, `publish.js` (`shareOnWhatsApp`) posts the
+   post's apply links into the community's announcements group (`automation/lib/whatsapp.js`,
+   Baileys as a linked device; there is no official API for communities). The session is kept in
+   MongoDB (`whatsapp_auth` collection), so GitHub Actions needs only `MONGO_URI`. Link once with
+   `node whatsapp.js --login` (or `--pair <phone>`); `--test`, `--groups`, `--id <CQ-ID> [--dry-run]`;
+   `whatsapp.yml` does test/repost by hand. A WhatsApp failure never fails the Instagram post (Run_Log
+   gets `whatsapp FAILED`). `WHATSAPP=off` stops it, `WA_GROUP_JID` overrides the group. The invite
+   link is `COMMUNITY_URL` in `frontend/api/_lib/replies.js`; DMs, job captions and the reel's
+   announcement point to it.
 5. `frontend/api/post-links.js` publicly serves the apply links for one post
    (`/links/:id`). `frontend/api/admin-sheet.js` is the admin UI bridge to the
    sheet and the GitHub "Post now" dispatch (requires an admin bearer token).

@@ -19,16 +19,18 @@ function trialParam(mode) {
   return strategy ? JSON.stringify({ graduation_strategy: strategy }) : undefined;
 }
 
-export const createImageContainer = (imageUrl, { isCarouselItem = false, caption, collaborators } = {}) =>
-  igRequest(`${igUserId()}/media`, {
-    method: "POST",
-    params: {
-      image_url: imageUrl,
-      is_carousel_item: isCarouselItem || undefined,
-      caption: isCarouselItem ? undefined : caption,
-      collaborators: isCarouselItem ? undefined : collabParam(collaborators),
-    },
-  }).then((d) => d.id);
+// altText: what the slide says, for screen readers and for Instagram's reading of the post (search)
+export const createImageContainer = (imageUrl, { isCarouselItem = false, caption, collaborators, altText } = {}) => {
+  const params = {
+    image_url: imageUrl,
+    is_carousel_item: isCarouselItem || undefined,
+    caption: isCarouselItem ? undefined : caption,
+    collaborators: isCarouselItem ? undefined : collabParam(collaborators),
+  };
+  const create = (p) => igRequest(`${igUserId()}/media`, { method: "POST", params: p }).then((d) => d.id);
+  // An API version without alt_text refuses the field: the slide still goes up without it
+  return altText ? create({ ...params, alt_text: String(altText).slice(0, 1000) }).catch(() => create(params)) : create(params);
+};
 
 export function createCarouselContainer(childIds, caption, { collaborators } = {}) {
   if (childIds.length < 2 || childIds.length > 20) throw new Error(`A carousel needs 2–20 items, got ${childIds.length}`);
@@ -123,7 +125,7 @@ export async function postsToday(timeZone = process.env.TIMEZONE || "Asia/Kolkat
     .map((m) => ({ ...m, kind: m.media_product_type === "REELS" ? "reel" : m.media_type === "CAROUSEL_ALBUM" ? "carousel" : "post" }));
 }
 
-export const DAILY_POST_LIMIT = Number(process.env.DAILY_POST_LIMIT) || 2;
+export const DAILY_POST_LIMIT = Number(process.env.DAILY_POST_LIMIT) || 1;
 
 // Long-lived tokens last 60 days. In CI we only warn (printing a fresh token into
 // Actions logs would leak it); run `node lib/instagram.js refresh` locally instead.

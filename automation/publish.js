@@ -24,6 +24,7 @@ import { hasCloudinary, uploadSlides, uploadVideo } from "./lib/cloudinary.js";
 import { renderPost, EMOJI } from "./lib/post.js";
 import { categoryForRow } from "./lib/category.js";
 import { buildJobReel, REEL_CATEGORIES, COVER_AT } from "./lib/metroReel.js";
+import { whatsappOn } from "./lib/whatsapp.js";
 
 const dryRun = isDryRun();
 const sample = hasFlag("sample");
@@ -109,6 +110,8 @@ export function buildCaption(row, category) {
   // The search line goes before the closing ask, so the caption still ends on it
   if (!body.toLowerCase().includes(phrase)) paragraphs.splice(Math.max(1, paragraphs.length - 1), 0, line);
   // Shares carry a post past the followers (the Nov 11 post: 15 shares, 887 reached). Job posts ask for one.
+  // Caption links aren't clickable: the community invite sits in the bio (lib/whatsapp.js posts the links there)
+  if (SHARE_ASK[category] && whatsappOn() && !/whatsapp/i.test(body)) paragraphs.push("Every apply link is in our WhatsApp community too, link in bio.");
   if (SHARE_ASK[category] && !/\b(share|send this)\b/i.test(body)) paragraphs.push(SHARE_ASK[category]);
   return [...paragraphs, withCategoryHashtags(row, category)].filter(Boolean).join("\n\n");
 }
@@ -266,12 +269,38 @@ async function publishToInstagram(row, imageUrls, { videoUrl, coverUrl } = {}) {
     creationId = await ig.createImageContainer(imageUrls[0], { caption, collaborators });
   } else {
     const children = [];
-    for (const url of imageUrls) children.push(await ig.createImageContainer(url, { isCarouselItem: true }));
+    const alts = altTexts(row, imageUrls.length);
+    for (const [i, url] of imageUrls.entries()) children.push(await ig.createImageContainer(url, { isCarouselItem: true, altText: alts[i] }));
     creationId = await ig.createCarouselContainer(children, caption, { collaborators });
   }
   await ig.waitUntilFinished(creationId);
   const mediaId = await ig.publish(creationId);
+  if (!videoUrl && imageUrls[0]) await shareCoverToStory(ig, imageUrls[0]);
   return { mediaId, permalink: await ig.getPermalink(mediaId) };
+}
+
+// One line per slide (cover, one per item, the profile slide), as the slides read
+function altTexts(row, count) {
+  const lines = String(row.Slides_or_Script || "").split("\n").map((l) => l.replace(/\*/g, "").split("|").map((x) => x.trim()).filter(Boolean).join(". ")).filter(Boolean);
+  const items = lines.slice(1, -1);
+  return Array.from({ length: count }, (_, i) =>
+    i === 0 ? lines[0] || row.Title : i === count - 1 ? "Follow @beyond_the.offer for verified openings and tech news for students in India, every day." : items[i - 1] || row.Title
+  );
+}
+
+// The cover goes to the Story too: followers who see it open the post in its first hour, and
+// that early engagement is what Instagram reads before showing a post to non-followers.
+// STORY_SHARE=off stops it.
+async function shareCoverToStory(ig, coverUrl) {
+  if (/^(off|false|0|no)$/i.test(String(process.env.STORY_SHARE || "").trim())) return;
+  try {
+    const id = await ig.createStoryContainer(coverUrl);
+    await ig.waitUntilFinished(id);
+    await ig.publish(id);
+    console.log("Cover shared to the Story");
+  } catch (err) {
+    console.warn(`Story share failed: ${err.message}`);
+  }
 }
 
 // Reels also go to YouTube as Shorts. Unlike Instagram, description links are clickable there,
@@ -335,6 +364,23 @@ async function markItemsPosted(itemIds) {
     }
   }
   if (remaining.size) console.log(`Item IDs not found in any tab: ${[...remaining].join(", ")}`);
+}
+
+// The post's apply links go to the WhatsApp community too. Instagram has already posted, so a
+// failure here is only written to Run_Log (repost with `node whatsapp.js --id <ID>`).
+async function shareOnWhatsApp(row, permalink, imageUrl) {
+  if (!whatsappOn()) return;
+  try {
+    const { postToCommunity, openingsForRow, buildCommunityMessage } = await import("./lib/whatsapp.js");
+    const openings = await openingsForRow(row);
+    if (!openings.length) return console.log("WhatsApp: no apply links on this post, skipped");
+    await postToCommunity({ text: buildCommunityMessage(row, openings, permalink), imageUrl });
+    console.log("Posted to the WhatsApp community");
+    await logRun(`whatsapp OK ${row.ID}`).catch(() => {});
+  } catch (err) {
+    console.warn(`WhatsApp post failed: ${err.message}`);
+    await logRun(`whatsapp FAILED ${row.ID}: ${err.message.slice(0, 300)}`).catch(() => {});
+  }
 }
 
 // Same approved video as Instagram, with the Instagram ending cut off
@@ -424,6 +470,7 @@ async function main() {
       const leftOff = new Set(left.map((i) => i.ID));
       await markItemsPosted((row.Item_IDs || "").split(/[,\s]+/).filter((id) => id && !leftOff.has(id)));
       await logRun(`publish OK ${row.ID}: ${permalink}`);
+      await shareOnWhatsApp(row, permalink, reel?.cover || urls[0]);
     }
   } catch (err) {
     await closeBrowser();
@@ -443,7 +490,10 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(`publish failed: ${err.message}`);
-  process.exit(1);
-});
+main()
+  // The WhatsApp socket can leave timers behind; nothing is pending once main is done
+  .then(() => process.exit())
+  .catch((err) => {
+    console.error(`publish failed: ${err.message}`);
+    process.exit(1);
+  });

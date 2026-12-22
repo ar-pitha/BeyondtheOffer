@@ -138,7 +138,7 @@ export function planMetroReel(row, category, deck, { sheetItems = [], reported =
     site: WEBSITE_URL.replace(/^https?:\/\//, "").replace(/\/$/, ""),
     picture,
     annTitle: "Every apply link is *free*.",
-    annSub: "All of them, checked daily, on our site",
+    annSub: "All of them, daily, in our WhatsApp community (link in bio)",
     closing: [`Tag a *${who}* friend who needs this ride.`, `Comment *${keyword}* and we'll DM every link.`],
     segments,
     // when the train pulls into each station, for the chime
