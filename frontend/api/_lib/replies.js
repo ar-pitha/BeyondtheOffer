@@ -73,20 +73,20 @@ function fitUtf8(text, maxBytes) {
 }
 
 // DM text with apply links. Instagram caps message text at 1000 UTF-8 bytes.
-export function buildLinksMessage(items, websiteUrl, postId) {
-  const site = websiteUrl || "https://beyondtheoffer.vercel.app";
+// ponytail: the WhatsApp channel stands in for the site (/links/<ID>) while Vercel is paused
+// (since Dec 14); put the site lines back when it's up.
+export function buildLinksMessage(items) {
   const lines = ["Here are the links from our post:", ""];
-  if (postId) lines.push(`All in one page: ${site}/links/${postId}`, "");
   for (const item of items) {
     if (!item.link) continue;
     lines.push(`• ${item.label}`, `  ${item.link}`);
   }
-  if (lines.length === 2) lines.push("Every opening with its apply link is on our website:");
-  lines.push("", `Daily openings with apply links, on WhatsApp: ${COMMUNITY_URL}`, `More on the site: ${site}`);
+  if (lines.length === 2) lines.push("Every opening with its apply link is on our WhatsApp channel.");
+  lines.push("", `Daily openings with apply links, on our WhatsApp channel: ${CHANNEL_URL}`, `Community: ${COMMUNITY_URL}`);
 
   let text = lines.join("\n");
   if (utf8Size(text) > 1000) {
-    const fallback = `\n\nFull list: ${site}\nOn WhatsApp: ${COMMUNITY_URL}`;
+    const fallback = `\n\nFull list on our WhatsApp channel: ${CHANNEL_URL}`;
     text = `${fitUtf8(text, 1000 - utf8Size(fallback)).replace(/\n[^\n]*$/, "")}${fallback}`;
   }
   return text;

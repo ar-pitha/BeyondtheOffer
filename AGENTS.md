@@ -133,6 +133,8 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
    both stay in sync. `instagram-replies.yml` runs `automation/comments.js --loop` in GitHub Actions
    (`_lib/commentsync.js`, a pass a minute) to answer whatever the webhook missed; it must not call
    Vercel: polling the function every 30 s used up the Hobby plan and Vercel paused the site on Dec 14.
+   Each run queues the next (`gh workflow run`) so there is no gap; the cron is the backup. While
+   the site is paused, DMs (`buildLinksMessage`) point to the WhatsApp channel, not `/links/<ID>`.
 4b. `autopost.yml` runs `automation/autopost.js --slot carousel` once a day at 19:00 IST (backup
    19:45): one carousel of 7-10 items, the topic turning by IST day through `TOPIC_ROTATION`
    (tech → news → govt); a topic with under 7 free items hands the day to the next one that has 7+,
