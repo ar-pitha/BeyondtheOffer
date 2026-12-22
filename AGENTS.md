@@ -142,17 +142,21 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
    posts per IST day counting the owner's hand-posted reels (`postsToday()` in `lib/instagram.js`;
    `--over-limit` overrides), and no company posted in the last 14 days goes out again
    (`recentlyPosted`/`repostKey` in `frontend/api/_lib/queue.js`, applied by `planQueue`). Each
-   carousel slide gets alt text and the cover is shared to the Story (`STORY_SHARE=off` stops it).
+   carousel slide gets alt text and the cover is shared to the Story as a 9:16 frame
+   (`renderStoryFrame` in `lib/post.js`) that says "Tap @beyond_the.offer at the top": the Graph API
+   can't add a link or post sticker to a Story (`STORY_SHARE=off` stops it).
    The daily research task no longer drafts Content_Queue rows (docs/daily-task-prompt.md).
-4c. WhatsApp community: after every Instagram post, `publish.js` (`shareOnWhatsApp`) posts the
-   post's apply links into the community's announcements group (`automation/lib/whatsapp.js`,
+4c. WhatsApp community + channel: after every Instagram post, `publish.js` (`shareOnWhatsApp`) posts
+   the post's apply links into the community's announcements group and the WhatsApp channel
+   (`postToWhatsApp` in `automation/lib/whatsapp.js`; one failing doesn't stop the other;
    Baileys as a linked device; there is no official API for communities). The session is kept in
    MongoDB (`whatsapp_auth` collection), so GitHub Actions needs only `MONGO_URI`. Link once with
    `node whatsapp.js --login` (or `--pair <phone>`); `--test`, `--groups`, `--id <CQ-ID> [--dry-run]`;
    `whatsapp.yml` does test/repost by hand. A WhatsApp failure never fails the Instagram post (Run_Log
-   gets `whatsapp FAILED`). `WHATSAPP=off` stops it, `WA_GROUP_JID` overrides the group. The invite
-   link is `COMMUNITY_URL` in `frontend/api/_lib/replies.js`; DMs, job captions and the reel's
-   announcement point to it.
+   gets `whatsapp FAILED`). `WHATSAPP=off` stops it, `WHATSAPP_CHANNEL=off` skips the channel,
+   `WA_GROUP_JID`/`WA_CHANNEL_JID` override the targets. The links are `COMMUNITY_URL` and
+   `CHANNEL_URL` in `frontend/api/_lib/replies.js`; DMs, job captions and the reel's announcement
+   point to the community. The linked number must own or admin the channel (`--groups` shows it).
 5. `frontend/api/post-links.js` publicly serves the apply links for one post
    (`/links/:id`). `frontend/api/admin-sheet.js` is the admin UI bridge to the
    sheet and the GitHub "Post now" dispatch (requires an admin bearer token).

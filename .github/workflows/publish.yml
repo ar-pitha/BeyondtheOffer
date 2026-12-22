@@ -58,10 +58,11 @@ jobs:
       CONTENT_ROTATION_IST: ${{ vars.CONTENT_ROTATION_IST || 'tech,news,govt,events,ai' }}
       WEBSITE_URL: ${{ vars.WEBSITE_URL || 'https://beyondtheoffer.vercel.app' }}
       # After each Instagram post its apply links go to the WhatsApp community (automation/lib/whatsapp.js);
-      # the linked session is kept in MongoDB. Set the variable WHATSAPP to off to stop.
+      # the linked session is kept in MongoDB. Set the variable WHATSAPP to off to stop (WHATSAPP_CHANNEL off: community only).
       MONGO_URI: ${{ secrets.MONGO_URI }}
       WHATSAPP: ${{ vars.WHATSAPP || 'on' }}
       WA_GROUP_JID: ${{ vars.WA_GROUP_JID }}
+      WHATSAPP_CHANNEL: ${{ vars.WHATSAPP_CHANNEL }}
       # Scheduled runs read the repository variable DRY_RUN (Settings → Variables). Set it to "false" to go live.
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || vars.DRY_RUN || 'true' }}
       # Manual runs ignore posting slots

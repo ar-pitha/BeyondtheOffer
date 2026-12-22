@@ -20,8 +20,8 @@ import path from "node:path";
 import { ROOT, TABS, WEBSITE_URL, hasFlag, isDryRun } from "./lib/config.js";
 import { readTab, updateRow, ensureColumns, nowInZone, logRun } from "./lib/sheets.js";
 import { closeBrowser } from "./lib/render.js";
-import { hasCloudinary, uploadSlides, uploadVideo } from "./lib/cloudinary.js";
-import { renderPost, EMOJI } from "./lib/post.js";
+import { hasCloudinary, uploadSlides, uploadVideo, uploadImage } from "./lib/cloudinary.js";
+import { renderPost, renderStoryFrame, EMOJI } from "./lib/post.js";
 import { categoryForRow } from "./lib/category.js";
 import { buildJobReel, REEL_CATEGORIES, COVER_AT } from "./lib/metroReel.js";
 import { whatsappOn } from "./lib/whatsapp.js";
@@ -236,7 +236,7 @@ async function renderRow(row, outDir) {
   return { images, reel, left, note: `${what}${note}` };
 }
 
-async function publishToInstagram(row, imageUrls, { videoUrl, coverUrl } = {}) {
+async function publishToInstagram(row, imageUrls, { videoUrl, coverUrl, storyUrl } = {}) {
   const ig = await import("./lib/instagram.js");
   // No URL in the caption: it isn't clickable there. The comment keyword DMs the
   // /links/<ID> page instead (frontend/api/_lib/replies.js).
@@ -275,7 +275,7 @@ async function publishToInstagram(row, imageUrls, { videoUrl, coverUrl } = {}) {
   }
   await ig.waitUntilFinished(creationId);
   const mediaId = await ig.publish(creationId);
-  if (!videoUrl && imageUrls[0]) await shareCoverToStory(ig, imageUrls[0]);
+  if (!videoUrl && imageUrls[0]) await shareCoverToStory(ig, storyUrl || imageUrls[0]);
   return { mediaId, permalink: await ig.getPermalink(mediaId) };
 }
 
@@ -289,7 +289,8 @@ function altTexts(row, count) {
 }
 
 // The cover goes to the Story too: followers who see it open the post in its first hour, and
-// that early engagement is what Instagram reads before showing a post to non-followers.
+// that early engagement is what Instagram reads before showing a post to non-followers. The API
+// has no link or post sticker, so the 9:16 frame (renderStoryFrame) points to the profile instead.
 // STORY_SHARE=off stops it.
 async function shareCoverToStory(ig, coverUrl) {
   if (/^(off|false|0|no)$/i.test(String(process.env.STORY_SHARE || "").trim())) return;
@@ -371,12 +372,13 @@ async function markItemsPosted(itemIds) {
 async function shareOnWhatsApp(row, permalink, imageUrl) {
   if (!whatsappOn()) return;
   try {
-    const { postToCommunity, openingsForRow, buildCommunityMessage } = await import("./lib/whatsapp.js");
+    const { postToWhatsApp, openingsForRow, buildCommunityMessage } = await import("./lib/whatsapp.js");
     const openings = await openingsForRow(row);
     if (!openings.length) return console.log("WhatsApp: no apply links on this post, skipped");
-    await postToCommunity({ text: buildCommunityMessage(row, openings, permalink), imageUrl });
-    console.log("Posted to the WhatsApp community");
-    await logRun(`whatsapp OK ${row.ID}`).catch(() => {});
+    const { sent, failed } = await postToWhatsApp({ text: buildCommunityMessage(row, openings, permalink), imageUrl });
+    console.log(`Posted to WhatsApp: ${sent.join(", ")}`);
+    if (failed.length) console.warn(`WhatsApp partly failed: ${failed.join("; ")}`);
+    await logRun(`whatsapp OK ${row.ID} (${sent.map((x) => x.split(" ")[0]).join("+")})${failed.length ? ` FAILED ${failed.join("; ").slice(0, 250)}` : ""}`).catch(() => {});
   } catch (err) {
     console.warn(`WhatsApp post failed: ${err.message}`);
     await logRun(`whatsapp FAILED ${row.ID}: ${err.message.slice(0, 300)}`).catch(() => {});
@@ -430,11 +432,13 @@ async function main() {
   const outDir = path.join(ROOT, "renders", row.ID);
   try {
     const { images, reel, left, note } = await renderRow(row, outDir);
+    const storyFile = !reel && images.length ? await renderStoryFrame(images[0], outDir).catch((e) => console.warn(`Story frame failed: ${e.message}`)) : null;
     await closeBrowser();
-    console.log(`Rendered ${note} → ${path.relative(process.cwd(), outDir) || outDir}`);
+    console.log(`Rendered ${note}${storyFile ? " + story frame" : ""} → ${path.relative(process.cwd(), outDir) || outDir}`);
 
     let urls = [];
     let videoUrl = null;
+    let storyUrl = null;
     if (reel?.url) {
       videoUrl = reel.url;
     } else if (reel && hasCloudinary()) {
@@ -447,6 +451,7 @@ async function main() {
     } else if (images.length && hasCloudinary()) {
       urls = await uploadSlides(images, row.ID);
       console.log(`Uploaded to Cloudinary:\n  ${urls.join("\n  ")}`);
+      if (storyFile) storyUrl = await uploadImage(storyFile, { folder: `beyondtheoffer/${row.ID}`, publicId: "story" }).catch(() => null);
     } else if (images.length) {
       if (!dryRun) throw new Error("Cloudinary credentials missing; Instagram needs public image URLs");
       console.log("Cloudinary not configured: skipped upload.");
@@ -457,7 +462,7 @@ async function main() {
       return;
     }
 
-    const { permalink } = await publishToInstagram(row, urls, { videoUrl, coverUrl: reel?.cover });
+    const { permalink } = await publishToInstagram(row, urls, { videoUrl, coverUrl: reel?.cover, storyUrl });
     console.log(`Published: ${permalink}`);
 
     if (!sample) {

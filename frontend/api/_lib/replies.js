@@ -15,6 +15,7 @@ const EMOJI_ONLY = /^[\p{Extended_Pictographic}\p{Emoji_Component}\s]+$/u;
 
 // Every post's apply links also go here (automation/lib/whatsapp.js), so DMs and captions point to it
 export const COMMUNITY_URL = process.env.WHATSAPP_COMMUNITY_URL || "https://chat.whatsapp.com/Fj04PSGtzMo1ozg87bpFcT";
+export const CHANNEL_URL = process.env.WHATSAPP_CHANNEL_URL || "https://whatsapp.com/channel/0029VbDmusK2ZjCrC6uoGC1z";
 
 export const COMMENTS_LOG_TAB = "Comments_Log";
 export const COMMENTS_LOG_HEADERS = [

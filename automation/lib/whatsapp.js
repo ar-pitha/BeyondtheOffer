@@ -1,16 +1,18 @@
-// Posts each published Instagram post's apply links into the WhatsApp community, from GitHub
+// Posts each published Instagram post's apply links into the WhatsApp community and the WhatsApp
+// channel (CHANNEL_URL; this number must be the channel's owner or an admin), from GitHub
 // Actions, no Vercel. WhatsApp has no official API for communities, so this signs in as a linked
 // device (like WhatsApp Web) with Baileys. The session lives in MongoDB (collection
 // whatsapp_auth): every run downloads it into a temp folder, and writes back what changed.
 //   node whatsapp.js --login        scan the QR once (WhatsApp → Linked devices → Link a device)
 //   node whatsapp.js --pair 91XXXXXXXXXX   same, with an 8-letter code instead of the QR
-// WHATSAPP=off stops the posts. WA_GROUP_JID overrides the group found from the invite link.
+// WHATSAPP=off stops the posts. WA_GROUP_JID / WA_CHANNEL_JID override what the invite links
+// resolve to; WHATSAPP_CHANNEL=off posts to the community only.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { MongoClient } from "mongodb";
-import { COMMUNITY_URL } from "../../frontend/api/_lib/replies.js";
+import { COMMUNITY_URL, CHANNEL_URL } from "../../frontend/api/_lib/replies.js";
 import { readTab } from "./sheets.js";
 import { CATEGORIES } from "../../frontend/api/_lib/carousel.js";
 
@@ -135,12 +137,29 @@ async function announceJid(sock, meta, saveMeta) {
   return jid;
 }
 
+// The channel's JID (…@newsletter), found once from its invite link
+async function channelJid(sock, meta, saveMeta) {
+  if (process.env.WA_CHANNEL_JID) return process.env.WA_CHANNEL_JID;
+  const code = CHANNEL_URL.split("/").pop();
+  if (meta.channelJid && meta.channelCode === code) return meta.channelJid;
+  const info = await sock.newsletterMetadata("invite", code);
+  if (!info?.id) throw new Error(`Couldn't find the WhatsApp channel ${CHANNEL_URL}`);
+  await saveMeta({ channelJid: info.id, channelCode: code });
+  return info.id;
+}
+
+const channelOn = () => Boolean(CHANNEL_URL) && !/^(off|false|0|no)$/i.test(String(process.env.WHATSAPP_CHANNEL || "").trim());
+
 export async function listGroups() {
   return withAuthStore(async ({ dir }) => {
     const sock = await connect(dir);
     for (const g of Object.values(await sock.groupFetchAllParticipating())) {
       const kind = g.isCommunity ? "community" : g.isCommunityAnnounce ? "announcements" : "group";
       console.log(`${g.id}  ${kind}  ${g.subject}${g.linkedParent ? `  (in ${g.linkedParent})` : ""}`);
+    }
+    if (channelOn()) {
+      const c = await sock.newsletterMetadata("invite", CHANNEL_URL.split("/").pop()).then((m) => (m?.id ? sock.newsletterMetadata("jid", m.id) : m)).catch((e) => ({ error: e.message }));
+      console.log(c?.id ? `${c.id}  channel  ${c.thread_metadata?.name?.text || c.name || ""}  (you: ${c.viewer_metadata?.role || "not an admin"})` : `channel ${CHANNEL_URL}: ${c?.error || "not found"}`);
     }
     await closeSock(sock);
   });
@@ -181,26 +200,42 @@ export function buildCommunityMessage(row, openings, permalink) {
     lines.push(`  ${o.verb || "Apply"}: ${o.link}`, "");
   }
   if (permalink) lines.push(`On Instagram: ${permalink}`);
-  lines.push("Daily openings: follow @beyond_the.offer", `Invite your friends: ${COMMUNITY_URL}`);
+  lines.push("Daily openings: follow @beyond_the.offer", `WhatsApp channel: ${CHANNEL_URL}`, `Invite your friends: ${COMMUNITY_URL}`);
   return lines.join("\n");
 }
 
-// Sends the post into the community: the cover image with the links as its caption, or text alone
-export async function postToCommunity({ text, imageUrl }) {
+// Sends the post into the community and the channel: the cover image with the links as its
+// caption, or text alone. One failing doesn't stop the other; it throws only if both fail.
+export async function postToWhatsApp({ text, imageUrl }) {
   return withAuthStore(async ({ dir, meta, saveMeta, hasSession }) => {
     if (!hasSession) throw new Error("WhatsApp isn't linked yet: run `node whatsapp.js --login` on the laptop");
     const sock = await connect(dir);
-    try {
-      const jid = await announceJid(sock, meta, saveMeta);
+    const send = async (jid) => {
       const content = imageUrl ? { image: { url: imageUrl }, caption: text } : { text };
-      const sent = await sock.sendMessage(jid, content).catch((e) => {
+      return sock.sendMessage(jid, content).catch((e) => {
         if (!imageUrl) throw e;
-        console.warn(`WhatsApp image failed (${e.message}); sending the links as text`);
+        console.warn(`WhatsApp image failed for ${jid} (${e.message}); sending the links as text`);
         return sock.sendMessage(jid, { text });
       });
-      return { jid, id: sent?.key?.id };
+    };
+    const targets = [["community", () => announceJid(sock, meta, saveMeta)]];
+    if (channelOn()) targets.push(["channel", () => channelJid(sock, meta, saveMeta)]);
+    const sent = [];
+    const failed = [];
+    try {
+      for (const [where, findJid] of targets) {
+        try {
+          const jid = await findJid();
+          await send(jid);
+          sent.push(`${where} ${jid}`);
+        } catch (e) {
+          failed.push(`${where}: ${e.message}`);
+        }
+      }
     } finally {
       await closeSock(sock);
     }
+    if (!sent.length) throw new Error(failed.join("; "));
+    return { sent, failed };
   });
 }

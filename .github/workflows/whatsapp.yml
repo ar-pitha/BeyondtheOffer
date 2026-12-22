@@ -23,6 +23,7 @@ jobs:
       GOOGLE_SA_JSON_B64: ${{ secrets.GOOGLE_SA_JSON_B64 }}
       MONGO_URI: ${{ secrets.MONGO_URI }}
       WA_GROUP_JID: ${{ vars.WA_GROUP_JID }}
+      WHATSAPP_CHANNEL: ${{ vars.WHATSAPP_CHANNEL }}
       TIMEZONE: Asia/Kolkata
       DRY_RUN: "false"
     steps:
