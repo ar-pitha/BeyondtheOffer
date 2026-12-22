@@ -63,6 +63,7 @@ jobs:
       WHATSAPP: ${{ vars.WHATSAPP || 'on' }}
       WA_GROUP_JID: ${{ vars.WA_GROUP_JID }}
       WHATSAPP_CHANNEL: ${{ vars.WHATSAPP_CHANNEL }}
+      WA_NOTIFY_TO: ${{ vars.WA_NOTIFY_TO }}
       # Scheduled runs follow the repository variable DRY_RUN; manual runs use the checkbox
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || vars.DRY_RUN || 'true' }}
       SLOT: carousel

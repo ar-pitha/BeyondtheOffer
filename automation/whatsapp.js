@@ -5,11 +5,11 @@
 //   node whatsapp.js --groups                list the groups this number is in, with their JIDs
 //   node whatsapp.js --test                  send a short test message to the community and the channel
 //   node whatsapp.js --id CQ-12 [--dry-run]  post a Content_Queue row's links (dry run prints them)
-//   add --channel (or --community) to post to that one only
+//   add --channel (or --community) to post to that one only, --remind for the owner's Story reminder only
 
 import { TABS, hasFlag, isDryRun } from "./lib/config.js";
 import { readTab, logRun } from "./lib/sheets.js";
-import { login, listGroups, postToWhatsApp, openingsForRow, buildCommunityMessage } from "./lib/whatsapp.js";
+import { login, listGroups, postToWhatsApp, openingsForRow, buildCommunityMessage, storyReminder } from "./lib/whatsapp.js";
 import { COMMUNITY_URL, CHANNEL_URL } from "../frontend/api/_lib/replies.js";
 
 const argv = process.argv.slice(2);
@@ -33,6 +33,7 @@ async function main() {
   const { rows } = await readTab(TABS.queue);
   const row = rows.find((r) => r.ID === id);
   if (!row) throw new Error(`No Content_Queue row ${id}`);
+  if (hasFlag("remind")) return report(await postToWhatsApp({ remind: storyReminder(row.IG_Post_Link) }));
   const openings = await openingsForRow(row);
   const text = buildCommunityMessage(row, openings, row.IG_Post_Link);
   const imageUrl = /^https:\/\/\S+\.(jpe?g|png)(\?|$)/i.test(row.Design_Link || "") ? row.Design_Link : "";

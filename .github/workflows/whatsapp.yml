@@ -24,6 +24,7 @@ jobs:
       MONGO_URI: ${{ secrets.MONGO_URI }}
       WA_GROUP_JID: ${{ vars.WA_GROUP_JID }}
       WHATSAPP_CHANNEL: ${{ vars.WHATSAPP_CHANNEL }}
+      WA_NOTIFY_TO: ${{ vars.WA_NOTIFY_TO }}
       TIMEZONE: Asia/Kolkata
       DRY_RUN: "false"
     steps:

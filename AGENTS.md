@@ -145,14 +145,16 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
    carousel slide gets alt text and the cover is shared to the Story as a 9:16 frame
    (`renderStoryFrame` in `lib/post.js`) that says "Tap @beyond_the.offer at the top": the Graph API
    can't add a link or post sticker to a Story, so the Story tags @beyond_the.offer (a tap opens the
-   profile, where the post is first; `STORY_SHARE=off` stops it).
+   profile, where the post is first; `STORY_SHARE=off` stops it). For a real post sticker, publish.js
+   also WhatsApps the owner the post link with "Add post to your story" (`storyReminder`, to
+   `WA_NOTIFY_TO` or the linked number's own chat; `node whatsapp.js --id <CQ-ID> --remind`).
    The daily research task no longer drafts Content_Queue rows (docs/daily-task-prompt.md).
 4c. WhatsApp community + channel: after every Instagram post, `publish.js` (`shareOnWhatsApp`) posts
    the post's apply links into the community's announcements group and the WhatsApp channel
    (`postToWhatsApp` in `automation/lib/whatsapp.js`; one failing doesn't stop the other;
    Baileys as a linked device; there is no official API for communities). The session is kept in
    MongoDB (`whatsapp_auth` collection), so GitHub Actions needs only `MONGO_URI`. Link once with
-   `node whatsapp.js --login` (or `--pair <phone>`); `--test`, `--groups`, `--id <CQ-ID> [--channel|--community] [--dry-run]`;
+   `node whatsapp.js --login` (or `--pair <phone>`); `--test`, `--groups`, `--id <CQ-ID> [--channel|--community|--remind] [--dry-run]`;
    `whatsapp.yml` does test/repost by hand. A WhatsApp failure never fails the Instagram post (Run_Log
    gets `whatsapp FAILED`). `WHATSAPP=off` stops it, `WHATSAPP_CHANNEL=off` skips the channel,
    `WA_GROUP_JID`/`WA_CHANNEL_JID` override the targets. The links are `COMMUNITY_URL` and

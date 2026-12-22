@@ -204,9 +204,17 @@ export function buildCommunityMessage(row, openings, permalink) {
   return lines.join("\n");
 }
 
+// The note to the owner after a post: the Graph API can't put a post sticker on a Story, the app
+// can in two taps. Goes to WA_NOTIFY_TO (a phone number) or this number's own chat.
+export const storyReminder = (permalink) =>
+  `New post is live: ${permalink}
+
+Share it to the Story so a tap opens the post: open the link, tap the paper plane, then "Add post to your story".`;
+
 // Sends the post into the community and the channel: the cover image with the links as its
-// caption, or text alone. One failing doesn't stop the other; it throws only if both fail.
-export async function postToWhatsApp({ text, imageUrl, only }) {
+// caption, or text alone. One failing doesn't stop the other; it throws only if every one fails.
+// remind: a text for the owner (storyReminder), sent on the same connection.
+export async function postToWhatsApp({ text, imageUrl, only, remind }) {
   return withAuthStore(async ({ dir, meta, saveMeta, hasSession }) => {
     if (!hasSession) throw new Error("WhatsApp isn't linked yet: run `node whatsapp.js --login` on the laptop");
     const sock = await connect(dir);
@@ -221,13 +229,16 @@ export async function postToWhatsApp({ text, imageUrl, only }) {
     let targets = [["community", () => announceJid(sock, meta, saveMeta)]];
     if (channelOn() || only === "channel") targets.push(["channel", () => channelJid(sock, meta, saveMeta)]);
     if (only) targets = targets.filter(([where]) => where === only);
+    if (!text) targets = [];
+    const owner = () => (process.env.WA_NOTIFY_TO ? `${process.env.WA_NOTIFY_TO.replace(/\D/g, "")}@s.whatsapp.net` : sock.user.id.replace(/:\d+@/, "@"));
+    if (remind) targets.push(["reminder", owner, remind]);
     const sent = [];
     const failed = [];
     try {
-      for (const [where, findJid] of targets) {
+      for (const [where, findJid, own] of targets) {
         try {
           const jid = await findJid();
-          await send(jid);
+          await (own ? sock.sendMessage(jid, { text: own }) : send(jid));
           sent.push(`${where} ${jid}`);
         } catch (e) {
           failed.push(`${where}: ${e.message}`);

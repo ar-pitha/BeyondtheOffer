@@ -372,10 +372,11 @@ async function markItemsPosted(itemIds) {
 async function shareOnWhatsApp(row, permalink, imageUrl) {
   if (!whatsappOn()) return;
   try {
-    const { postToWhatsApp, openingsForRow, buildCommunityMessage } = await import("./lib/whatsapp.js");
+    const { postToWhatsApp, openingsForRow, buildCommunityMessage, storyReminder } = await import("./lib/whatsapp.js");
     const openings = await openingsForRow(row);
-    if (!openings.length) return console.log("WhatsApp: no apply links on this post, skipped");
-    const { sent, failed } = await postToWhatsApp({ text: buildCommunityMessage(row, openings, permalink), imageUrl });
+    if (!openings.length) console.log("WhatsApp: no apply links on this post, only the Story reminder goes out");
+    const text = openings.length ? buildCommunityMessage(row, openings, permalink) : "";
+    const { sent, failed } = await postToWhatsApp({ text, imageUrl, remind: storyReminder(permalink) });
     console.log(`Posted to WhatsApp: ${sent.join(", ")}`);
     if (failed.length) console.warn(`WhatsApp partly failed: ${failed.join("; ")}`);
     await logRun(`whatsapp OK ${row.ID} (${sent.map((x) => x.split(" ")[0]).join("+")})${failed.length ? ` FAILED ${failed.join("; ").slice(0, 250)}` : ""}`).catch(() => {});
