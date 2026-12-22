@@ -40,10 +40,12 @@ export function createCarouselContainer(childIds, caption, { collaborators } = {
   }).then((d) => d.id);
 }
 
-export const createStoryContainer = (imageUrl) =>
-  igRequest(`${igUserId()}/media`, { method: "POST", params: { media_type: "STORIES", image_url: imageUrl } }).then(
-    (d) => d.id
-  );
+// mention: a username tagged on the Story (no sticker; the API can't publish link or post
+// stickers), so a tap on the Story opens that profile, where the new post is first
+export const createStoryContainer = (imageUrl, { mention } = {}) => {
+  const create = (p) => igRequest(`${igUserId()}/media`, { method: "POST", params: { media_type: "STORIES", image_url: imageUrl, ...p } }).then((d) => d.id);
+  return mention ? create({ user_tags: JSON.stringify([{ username: mention }]) }).catch(() => create({})) : create({});
+};
 
 // Video stories from a public MP4 URL (Cloudinary), like reels
 export const createStoryVideoContainer = (videoUrl) =>

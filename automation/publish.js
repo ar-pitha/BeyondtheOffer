@@ -295,7 +295,7 @@ function altTexts(row, count) {
 async function shareCoverToStory(ig, coverUrl) {
   if (/^(off|false|0|no)$/i.test(String(process.env.STORY_SHARE || "").trim())) return;
   try {
-    const id = await ig.createStoryContainer(coverUrl);
+    const id = await ig.createStoryContainer(coverUrl, { mention: "beyond_the.offer" });
     await ig.waitUntilFinished(id);
     await ig.publish(id);
     console.log("Cover shared to the Story");

@@ -206,7 +206,7 @@ export function buildCommunityMessage(row, openings, permalink) {
 
 // Sends the post into the community and the channel: the cover image with the links as its
 // caption, or text alone. One failing doesn't stop the other; it throws only if both fail.
-export async function postToWhatsApp({ text, imageUrl }) {
+export async function postToWhatsApp({ text, imageUrl, only }) {
   return withAuthStore(async ({ dir, meta, saveMeta, hasSession }) => {
     if (!hasSession) throw new Error("WhatsApp isn't linked yet: run `node whatsapp.js --login` on the laptop");
     const sock = await connect(dir);
@@ -218,8 +218,9 @@ export async function postToWhatsApp({ text, imageUrl }) {
         return sock.sendMessage(jid, { text });
       });
     };
-    const targets = [["community", () => announceJid(sock, meta, saveMeta)]];
-    if (channelOn()) targets.push(["channel", () => channelJid(sock, meta, saveMeta)]);
+    let targets = [["community", () => announceJid(sock, meta, saveMeta)]];
+    if (channelOn() || only === "channel") targets.push(["channel", () => channelJid(sock, meta, saveMeta)]);
+    if (only) targets = targets.filter(([where]) => where === only);
     const sent = [];
     const failed = [];
     try {

@@ -5,6 +5,7 @@
 //   node whatsapp.js --groups                list the groups this number is in, with their JIDs
 //   node whatsapp.js --test                  send a short test message to the community and the channel
 //   node whatsapp.js --id CQ-12 [--dry-run]  post a Content_Queue row's links (dry run prints them)
+//   add --channel (or --community) to post to that one only
 
 import { TABS, hasFlag, isDryRun } from "./lib/config.js";
 import { readTab, logRun } from "./lib/sheets.js";
@@ -36,7 +37,8 @@ async function main() {
   const text = buildCommunityMessage(row, openings, row.IG_Post_Link);
   const imageUrl = /^https:\/\/\S+\.(jpe?g|png)(\?|$)/i.test(row.Design_Link || "") ? row.Design_Link : "";
   if (isDryRun()) return console.log(`[dry run] ${imageUrl ? `image ${imageUrl}\n` : ""}${text}`);
-  report(await postToWhatsApp({ text, imageUrl }));
+  const only = hasFlag("channel") ? "channel" : hasFlag("community") ? "community" : undefined;
+  report(await postToWhatsApp({ text, imageUrl, only }));
   await logRun(`whatsapp OK ${id}`).catch(() => {});
 }
 
