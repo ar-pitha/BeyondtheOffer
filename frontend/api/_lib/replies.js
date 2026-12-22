@@ -62,14 +62,13 @@ export function thanksReply(seed = "") {
 
 export const PUBLIC_LINKS_REPLY = "Thanks for your comment, please check your DM!";
 
-// The DM after the follow check: only the post's message on the WhatsApp channel (its apply links
-// are there; Content_Queue.WA_Channel_Link, saved by automation/publish.js), or the channel itself
-// for posts from before Dec 22.
-export function buildLinksMessage(channelLink) {
-  return channelLink
-    ? `Here's this post on our WhatsApp channel, with every apply link:\n${channelLink}\n\nFollow the channel there to get every new post.`
-    : `Every opening from this post, with its apply link, is on our WhatsApp channel. Follow it here:\n${CHANNEL_URL}`;
-}
+// The DM after the follow check: a button that opens the post's message on the WhatsApp channel
+// (its apply links are there; Content_Queue.WA_Channel_Link, saved by automation/publish.js), or
+// the channel itself for posts from before Dec 22. The link in the text is for when Instagram
+// refuses the button.
+export const LINKS_TEXT = "Thanks for following! Tap below to open this post's apply links on WhatsApp.";
+export const LINKS_BUTTON = "Open apply links";
+export const buildLinksMessage = (channelLink) => `${LINKS_TEXT}\n${channelLink || CHANNEL_URL}`;
 
 // Short answer drafted by Claude using only the post caption and the website link.
 export async function draftAnswer({ question, caption, websiteUrl }) {

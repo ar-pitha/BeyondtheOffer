@@ -1,9 +1,9 @@
 // Comment → DM with a follow check, on Instagram's own messaging API (no paid tools).
 // 1. Someone comments a keyword: one private reply (Instagram allows one per comment, within
 //    7 days) asks them to follow and reply DONE. The public reply tells them to check their DMs.
-// 2. They reply in the DM: is_user_follow_business decides. Followers get the post's message on
-//    the WhatsApp channel (buildLinksMessage); others are asked to follow first. If the check
-//    itself fails, they get the link. The WhatsApp channel follow can't be checked, only asked.
+// 2. They reply in the DM: is_user_follow_business decides. Followers get one message with an
+//    "Open apply links" button to the post's message on the WhatsApp channel (sendChannelLink);
+//    others are asked to follow first. If the check itself fails, they get the button.
 //    The reply is read by the webhook, and by the 10-minute sync when the webhook didn't get it.
 // DM_FOLLOW_GATE=off sends the links in the first DM instead.
 // Instagram only delivers these to the public once the app has Advanced Access for
@@ -11,13 +11,13 @@
 
 import { igRequest, sendPrivateReply, sendDirectMessage, listThreadMessages } from "./instagram.js";
 import { readTab, appendRow, updateRow, ensureTab, ensureColumns, nowInZone } from "./sheets.js";
-import { buildLinksMessage, CHANNEL_URL, COMMENTS_LOG_TAB, COMMENTS_LOG_HEADERS } from "./replies.js";
+import { buildLinksMessage, LINKS_TEXT, LINKS_BUTTON, CHANNEL_URL, COMMENTS_LOG_TAB, COMMENTS_LOG_HEADERS } from "./replies.js";
 
 const HANDLE = "@beyond_the.offer";
 export const FOLLOW_PROMPT =
-  `Hey! The apply links for this post are ready on our WhatsApp channel.\n\n1. Follow ${HANDLE} here on Instagram\n2. Follow our WhatsApp channel: ${CHANNEL_URL}\n\nThen tap DONE (or reply DONE) and I'll send you the link.`;
+  `Hey! The apply links for this post are ready.\n\nFollow ${HANDLE}, then tap DONE (or reply DONE) here and I'll send them.`;
 const NOT_FOLLOWING =
-  `I can't see your follow yet. Follow ${HANDLE} (and our WhatsApp channel: ${CHANNEL_URL}), then tap DONE again and the link is yours.`;
+  `I can't see your follow yet. Follow ${HANDLE}, then tap DONE again and the links are yours.`;
 const PROFILE_URL = "https://www.instagram.com/beyond_the.offer";
 // A tap arrives as a postback with this payload (webhook), and as a "DONE" message in the thread
 export const DONE_PAYLOAD = "FOLLOW_DONE";
@@ -38,7 +38,7 @@ export async function startCommentDm({ commentId, items, websiteUrl, postId }) {
   const gated = gateOn();
   try {
     if (!gated) {
-      const res = await sendPrivateReply(commentId, buildLinksMessage(await channelLinkFor(postId)));
+      const res = await sendChannelLink(sendPrivateReply, commentId, postId);
       return { ok: true, status: "dm sent", recipientId: res.recipient_id || "" };
     }
     // DONE button attached under the message; a chip, then plain text, if Instagram refuses it
@@ -88,6 +88,13 @@ async function channelLinkFor(postId) {
   return queue.find((r) => r.ID === postId)?.WA_Channel_Link || "";
 }
 
+// One message with an "Open apply links" button to the post on the WhatsApp channel; the link
+// as plain text if Instagram refuses the button. send: sendPrivateReply or sendDirectMessage.
+async function sendChannelLink(send, to, postId) {
+  const url = (await channelLinkFor(postId)) || CHANNEL_URL;
+  return send(to, LINKS_TEXT, { buttons: [{ title: LINKS_BUTTON, url }] }).catch(() => send(to, buildLinksMessage(url)));
+}
+
 // Someone we asked to follow said DONE: check the follow, then send the links or ask again.
 // `waiting` is every Comments_Log row still waiting for that person.
 async function answerDone(senderId, waiting, headers, websiteUrl) {
@@ -103,7 +110,7 @@ async function answerDone(senderId, waiting, headers, websiteUrl) {
     return "asked again";
   }
   const postId = waiting[waiting.length - 1].Post_ID;
-  await sendDirectMessage(senderId, buildLinksMessage(await channelLinkFor(postId)));
+  await sendChannelLink(sendDirectMessage, senderId, postId);
   const { date, time } = nowInZone();
   for (const row of waiting) {
     await updateRow(COMMENTS_LOG_TAB, headers, row._row, {
