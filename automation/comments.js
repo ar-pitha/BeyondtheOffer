@@ -4,6 +4,7 @@
 //   node comments.js            one pass
 //   node comments.js --loop 50  a pass every minute for 50 minutes
 
+import { spawnSync } from "node:child_process";
 import "./lib/config.js";
 import { syncInstagramComments } from "../frontend/api/_lib/commentsync.js";
 
@@ -12,7 +13,24 @@ const minutes = argv.includes("--loop") ? Number(argv[argv.indexOf("--loop") + 1
 const end = Date.now() + minutes * 60_000;
 let failures = 0;
 
+// GitHub's cron started the 19:00 IST autopost 6.5 h late on Dec 22 and not at all on Dec 23, so
+// this loop (which runs all day) starts it too, once a day from 19:00 to 23:00 IST. autopost.js
+// skips a day that already has its post, and its runs queue one at a time (group: publish).
+let autopostDay = "";
+function startAutopost() {
+  if (!process.env.GITHUB_ACTIONS) return;
+  const ist = new Date(Date.now() + 5.5 * 3_600_000).toISOString();
+  const [day, hour] = [ist.slice(0, 10), Number(ist.slice(11, 13))];
+  if (autopostDay === day || hour < 19 || hour >= 23) return;
+  autopostDay = day;
+  // Same as the scheduled run: the repository variable DRY_RUN decides
+  const dry = String(process.env.AUTOPOST_DRY_RUN || "true").toLowerCase() === "true";
+  const r = spawnSync("gh", ["workflow", "run", "autopost.yml", "--ref", "main", "-f", `dry_run=${dry}`], { encoding: "utf8" });
+  console.log(r.status === 0 ? "Started the daily autopost" : `Couldn't start autopost: ${(r.stderr || r.error?.message || "").trim()}`);
+}
+
 do {
+  startAutopost();
   try {
     const r = await syncInstagramComments();
     const stamp = new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" });

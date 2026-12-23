@@ -77,7 +77,7 @@ function freeOpenings(queue, tabRows, today) {
 const topicFor = (date) => TOPICS[Math.floor(Date.parse(`${date}T00:00:00Z`) / DAY) % TOPICS.length];
 
 // Carousel: 7-10 items of today's topic, big names first (they're what people search for and
-// share). Too few: the next topic in the rotation with 7+, then today's topic with 4+.
+// share). Too few: the next topic in the rotation with 7+, then the first one with 4+.
 function pickCarousel(free, today) {
   const first = forcedTopic || topicFor(today);
   const order = [first, ...TOPICS.filter((t) => t !== first)];
@@ -87,8 +87,11 @@ function pickCarousel(free, today) {
     const items = ranked(category).slice(0, CAROUSEL_SIZE.max);
     if (items.length >= CAROUSEL_SIZE.min) return { category, items, note: category === first ? "" : `${first} had under ${CAROUSEL_SIZE.min}` };
   }
-  const items = ranked(first).slice(0, CAROUSEL_SIZE.max);
-  if (items.length >= CAROUSEL_SIZE.fallback) return { category: first, items, note: `only ${items.length} free` };
+  // Dec 23: today's topic had under 4 while tech had 6, and nothing went out
+  for (const category of forcedTopic ? [first] : order) {
+    const items = ranked(category).slice(0, CAROUSEL_SIZE.max);
+    if (items.length >= CAROUSEL_SIZE.fallback) return { category, items, note: `only ${items.length} free${category === first ? "" : `, ${first} had fewer`}` };
+  }
   return null;
 }
 

@@ -141,7 +141,9 @@ Routes: visitor (`/`, `/news`, `/links/:id`, legal) → auth (`/login`, `/regist
 4b. `autopost.yml` runs `automation/autopost.js --slot carousel` once a day at 19:00 IST (backup
    19:45): one carousel of 7-10 items, the topic turning by IST day through `TOPIC_ROTATION`
    (tech → news → govt); a topic with under 7 free items hands the day to the next one that has 7+,
-   then falls back to 4+. No more automatic reels: the owner posts their own clips by hand. Manual
+   then to the first one with 4+. GitHub's cron for it ran 6.5 h late on Dec 22 and not at all on
+   Dec 23, so `comments.js --loop` (instagram-replies.yml, running all day) also dispatches it once a
+   day between 19:00 and 23:00 IST, with `dry_run` = the `DRY_RUN` variable. No more automatic reels: the owner posts their own clips by hand. Manual
    dispatch takes `topic` and `over_limit`. A `--dry-run` reports the daily limit but still picks and
    renders. Hard rules, also enforced in publish.js for every path: at most `DAILY_POST_LIMIT` (1)
    posts per IST day counting the owner's hand-posted reels (`postsToday()` in `lib/instagram.js`;

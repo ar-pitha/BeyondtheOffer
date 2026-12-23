@@ -52,6 +52,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      # Also starts the 19:00 IST autopost (the cron for it runs late or not at all)
       - name: Answer Instagram comments
         working-directory: automation
         run: node comments.js --loop 340
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          AUTOPOST_DRY_RUN: ${{ vars.DRY_RUN || 'true' }}
